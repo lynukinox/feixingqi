@@ -15,19 +15,29 @@ const QUARTER = [
 export const RING = Array.from({length:4},(_,id)=>QUARTER.map(p=>rotatePoint(p,id))).flat();
 export const tileColor = index => (index+3)%4;
 export const CARDS = {
+  sacrifice:{name:'牺牲',icon:'♜',description:'牺牲己方公共航道上的一架飞机，在原格召唤怪兽（每人最多一只，不发牺牲补偿）。怪兽只跟随正常骰点前进，不受倍数、跳跃和技能移动影响，只吃落点飞机，包括友机；其他飞机落到怪兽格也会被吃掉，护盾可抵挡，普通经过不触发。怪兽沿路碰到城墙会摧毁城墙并消失。击杀和每架一张奖励归召唤者，吃满两架消失。'},
   dice: {name:'定点骰子',icon:'⚄',description:'选择一架飞机立即执行 1–6 点的额外移动；2、4、6 点可起飞，不消耗正常掷骰，6 点不额外连掷。'},
   barrier: {name:'城墙',icon:'⊥',description:'在公共航道空格放置城墙。经过或落在该格的第一架飞机立即撞毁回机场，城墙消失；护盾可抵挡一次并停在该格，跳飞跨过不触发。'},
   missile: {name:'爆爆爆',icon:'➶',description:'选择己方公共航道飞机，击毁沿航道 3 格内所有其他飞机，包括友机、同格飞机及范围内最终航道飞机；最终航道从入口向内计数。发射飞机和已到终点的飞机不受影响，护盾可抵挡。'},
   shield: {name:'护盾',icon:'◇',description:'保护一架已起飞的己方飞机，抵挡一次撞机、爆爆爆或城墙；抵挡撞机时敌机停在目标格前一格，不触发追加跳跃或撞机；每架最多一个。'},
   disrupt: {name:'过河拆桥',icon:'ϟ',description:'指定一名有手牌的对手，随机弃掉对方一张卡。'},
-  recycle: {name:'他就堵了',icon:'↶',description:'撤回一架已起飞、未归航的己方飞机，抽两张卡；不算撞毁。'},
-  double: {name:'一起起飞',icon:'⇈',description:'机场内所有飞机直接起飞，进入起飞区；随后照常出牌、掷骰。'},
+  recycle: {name:'他就堵了',icon:'↶',description:'消耗此卡抽两张牌，并立即跳过本回合，轮到下一位玩家；不移动任何飞机。'},
+  double: {name:'一起起飞',icon:'⇈',description:'机场内所有飞机直接进入起飞区；若机场没有飞机，则消耗此卡抽一张新卡。随后照常出牌、掷骰。'},
   triple: {name:'强行顶',icon:'×3',description:'下一次实际移动的骰点步数乘 3，可配合定点骰子；最多叠加两张（×3、×9），移动一次消耗全部加成，起飞不消耗，跳跃距离不翻倍。仅正常掷出 6 点奖励连掷。'},
   retreat: {name:'退退退退',icon:'↤',description:'指定己方或敌方一架已进入航道、未归航的飞机倒退 4 格；可消耗自己的一层或两层强行顶变为 12 或 36 格。落点正常撞机，护盾与城墙生效；同色格反向跳跃、飞跃线反向飞行，最多退至起飞区，不占正常掷骰。'},
-  cruise: {name:'双倍巡航',icon:'×2',description:'指定一架尚未进入最终航道的己方飞机，持续获得双倍步数，可与强行顶相乘，也影响倒退。同一架不叠加，起飞及跳飞距离不变；被击毁后清除，主动回收保留。进入最终航道立即移除，剩余点数按一步结算，不再恢复。'},
+  cruise: {name:'双倍巡航',icon:'×2',description:'指定一架尚未进入最终航道的己方飞机，持续获得双倍步数，可与强行顶相乘，也影响倒退。同一架不叠加，起飞及跳飞距离不变；被击毁后清除。进入最终航道立即移除，剩余点数按一步结算，不再恢复。'},
   steal: {name:'顺手牵羊',icon:'⇄',description:'随机偷取一名对手的一张卡；先消耗此卡，再获得偷来的卡。'}
 };
-export const CARD_KEYS=Object.keys(CARDS);
+export const HAND_LIMIT=6;
+export const CARD_KEYS=[...Object.keys(CARDS).filter(kind=>kind!=='sacrifice'),'sacrifice'];
+export const CARD_WEIGHTS=Object.freeze({sacrifice:5,dice:15,barrier:5,missile:15,shield:10,disrupt:5,recycle:10,double:10,triple:12.5,retreat:10,cruise:8,steal:5});
+export const CARD_WEIGHT_TOTAL=Object.values(CARD_WEIGHTS).reduce((sum,weight)=>sum+weight,0);
+function drawCard(rng){
+  // Half-weight units keep the random sampler on exact integer bounds.
+  let ticket=rng(CARD_WEIGHT_TOTAL*2);
+  for(const kind of CARD_KEYS){ticket-=CARD_WEIGHTS[kind]*2;if(ticket<0)return kind;}
+  throw Error('抽卡随机数超出范围');
+}
 export const tripleLayers=player=>Math.min(2,Math.max(0,Number(player.triple)||0));
 export const moveMultiplier=player=>3**tripleLayers(player);
 const cruising=(player,piece)=>!!player.cruise?.[piece]&&player.pieces[piece]>=0&&player.pieces[piece]<=50;
@@ -41,8 +51,8 @@ export function drawCards(state,player,count=1,rng=randomIndex,reason='补卡') 
   const before=player.hand.length;
   player.pendingCards??=[];
   for(let i=0;i<count;i++){
-    const card=CARD_KEYS[rng(CARD_KEYS.length)];
-    if(player.hand.length<5&&!player.pendingCards.length)player.hand.push(card);
+    const card=drawCard(rng);
+    if(player.hand.length<HAND_LIMIT&&!player.pendingCards.length)player.hand.push(card);
     else player.pendingCards.push(card);
   }
   if(player.ai)autoDiscard(state,player.id);
@@ -50,7 +60,7 @@ export function drawCards(state,player,count=1,rng=randomIndex,reason='补卡') 
   state.notices.push({id:state.noticeSeq,player:player.id,reason,added:player.hand.length-before,missed:0,pending:player.pendingCards.length});
   state.notices=state.notices.slice(-24);
 }
-// Pending rewards stay separate from the five-card hand and remain private.
+// Pending rewards stay separate from the limited hand and remain private.
 export function discardCard(state,id,index){
   const p=state.players.find(p=>p.id===id);
   if(state.rules!=='skills'||!p||!Number.isInteger(index)||index<0)return false;
@@ -59,7 +69,7 @@ export function discardCard(state,id,index){
     if(index>p.hand.length)return false;
     if(index===p.hand.length)pending.shift();
     else {p.hand.splice(index,1);p.hand.push(pending.shift());}
-    while(p.hand.length<5&&pending.length)p.hand.push(pending.shift());
+    while(p.hand.length<HAND_LIMIT&&pending.length)p.hand.push(pending.shift());
     return true;
   }
   if(state.players[state.current].id!==id||state.phase!=='roll'||index>=p.hand.length)return false;
@@ -71,7 +81,7 @@ export function autoDiscard(state,id){
     // A timeout keeps the existing hand; bots prefer flexible cards.
     let index=p.hand.length;
     if(p.ai){
-      const values={dice:9,shield:7,missile:7,steal:6,double:p.pieces.includes(-1)?6:0,recycle:3,barrier:4,disrupt:2,triple:8,retreat:6,cruise:9};
+      const values={sacrifice:6,dice:9,shield:7,missile:7,steal:6,double:p.pieces.includes(-1)?6:0,recycle:3,barrier:4,disrupt:2,triple:8,retreat:6,cruise:9};
       const choices=[...p.hand,p.pendingCards[0]];
       index=choices.reduce((best,c,i)=>(values[c]??0)<(values[choices[best]]??0)?i:best,choices.length-1);
     }
@@ -83,8 +93,8 @@ export function createState({ mode = 'ai', count = 4, rules = 'classic',teamMode
   if(teamMode){rules='skills';count=4;}
   const ids = count === 2 ? [0, 2] : count === 3 ? [0, 1, 2] : [0, 1, 2, 3];
   const state={ matchId:crypto.randomUUID(),teamMode, rules: rules === 'skills' ? 'skills' : 'classic', skillUsed:false, forcedDie:null, barriers:[], round:1,
-    players: ids.map((id,i)=>({id,name:mode==='ai'?(i===0?'你':`电脑 ${i}`):`玩家 ${i+1}`,ai:mode==='ai'&&i>0,pieces:[-1,-1,-1,-1],hand:[],pendingCards:[],triple:false,cruise:[false,false,false,false],shields:[false,false,false,false],stats:{captures:0,destroyed:0,cardsUsed:0}})),
-    current:0,die:null,phase:'roll',winner:null,turn:1,moves:0 };
+    players: ids.map((id,i)=>({id,name:mode==='ai'?(i===0?'你':`电脑 ${i}`):`玩家 ${i+1}`,ai:mode==='ai'&&i>0,pieces:[-1,-1,-1,-1],completedTurns:0,hand:[],pendingCards:[],triple:false,cruise:[false,false,false,false],shields:[false,false,false,false],stats:{captures:0,destroyed:0,cardsUsed:0}})),
+    monsters:[],current:0,die:null,phase:'roll',winner:null,turn:1,moves:0 };
   state.players.forEach(p=>drawCards(state,p,2,rng,'开局发卡'));return state;
 }
 const onRing=p=>p>0&&p<=50;
@@ -113,6 +123,7 @@ export function cardOptions(state,index) {
   if(state.rules!=='skills'||state.phase!=='roll'||actor.pendingCards?.length||!Number.isInteger(index))return [];
   const kind=actor.hand[index],options=[];
   const add=(args,label)=>options.push({args,label});
+  if(kind==='sacrifice'&&!(state.monsters||[]).some(m=>m.owner===actor.id))actor.pieces.forEach((v,piece)=>{if(onRing(v))add({piece},`牺牲 ${piece+1} 号飞机 · 在原格召唤怪兽`);});
   if(kind==='cruise')actor.pieces.forEach((v,piece)=>{if(v<51&&!actor.cruise?.[piece])add({piece},`${piece+1} 号飞机 · 持续双倍步数`);});
   if(kind==='dice')actor.pieces.forEach((v,piece)=>{
     for(let value=1;value<=6;value++)if(v<FINISH&&(v>=0||value%2===0))add({piece,value},`${piece+1} 号飞机 · ${v<0?'起飞':`前进 ${previewMove(v,value*moveMultiplier(actor),cruising(actor,piece)).walkSteps} 格`}（${value} 点）`);
@@ -120,12 +131,13 @@ export function cardOptions(state,index) {
   if(kind==='retreat')for(const p of state.players)p.pieces.forEach((v,piece)=>{if(v>0&&v<FINISH)add({target:p.id,piece},`${p.name} ${piece+1} 号飞机 · 倒退 ${4*moveMultiplier(actor)*(cruising(p,piece)?2:1)} 格`);});
   if(kind==='triple'&&tripleLayers(actor)<2)add({},`下一次实际移动 ×${3**(tripleLayers(actor)+1)}（可配合定点骰子）`);
   if(kind==='barrier')for(let cell=0;cell<52;cell++){
-    if(!state.barriers.includes(cell)&&!state.players.some(p=>p.pieces.some(v=>onRing(v)&&globalIndex(p,v)===cell)))add({cell},`公共航道 ${cell+1} 号格`);
+    if(!state.barriers.includes(cell)&&!(state.monsters||[]).some(m=>m.cell===cell)&&!state.players.some(p=>p.pieces.some(v=>onRing(v)&&globalIndex(p,v)===cell)))add({cell},`公共航道 ${cell+1} 号格`);
   }
-  if(kind==='shield'||kind==='recycle')actor.pieces.forEach((v,piece)=>{
+  if(kind==='recycle')add({},'抽两张牌并立即结束本回合');
+  if(kind==='shield')actor.pieces.forEach((v,piece)=>{
     if(v>=0&&v<FINISH&&(kind!=='shield'||!actor.shields[piece]))add({piece},`${piece+1} 号飞机${actor.shields[piece]?'（有护盾）':''}`);
   });
-  if(kind==='double'&&actor.pieces.includes(-1))add({},`起飞 ${actor.pieces.filter(v=>v<0).length} 架飞机`);
+  if(kind==='double')add({},actor.pieces.includes(-1)?`起飞 ${actor.pieces.filter(v=>v<0).length} 架飞机`:'机场没有飞机 · 消耗此卡抽一张');
   for(const enemy of state.players){
     if(allies(state,enemy.id,actor.id))continue;
     if((kind==='disrupt'||kind==='steal')&&enemy.hand.length)add({target:enemy.id},`${enemy.name}（${enemy.hand.length} 张卡）`);
@@ -156,13 +168,18 @@ export function useCard(state,index,args={},rng=randomIndex) {
   const result={kind,actor:actor.id,args:{...a},effects:[{kind:'card-play',player:actor.id,card:kind}],text:`${actor.name}使用了「${CARDS[kind].name}」`};
   const enemy=state.players.find(p=>p.id===a.target);
   if(a.piece!==undefined)result.from=position(actor,actor.pieces[a.piece],a.piece);
+  if(kind==='sacrifice'){
+    state.monsters??=[];state.monsters.push({owner:actor.id,cell:globalIndex(actor,actor.pieces[a.piece]),kills:0});
+    actor.pieces[a.piece]=-1;actor.shields[a.piece]=false;actor.cruise[a.piece]=false;
+    result.effects.push({kind:'summon',at:result.from});result.text+=`，牺牲 ${a.piece+1} 号飞机，召唤怪兽`;
+  }
   if(kind==='dice'||kind==='retreat'){
     const movingPlayer=kind==='retreat'?enemy:actor,previousDie=state.die;
     result.from=position(movingPlayer,movingPlayer.pieces[a.piece],a.piece);
     const multiplier=kind==='retreat'?moveMultiplier(actor):1;
     if(kind==='retreat')actor.triple=false;
     state.die=kind==='retreat'?4:a.value;state.phase='choose';
-    const movement=move(state,a.piece,rng,kind==='retreat'?{player:movingPlayer,direction:-1,multiplier}:null);
+    const movement=move(state,a.piece,rng,kind==='retreat'?{player:movingPlayer,direction:-1,multiplier}:null,false);
     result.movement={...movement,piece:a.piece};
     result.effects.push({kind:'extra-flight',from:result.from,route:movement.route.map(v=>position(movingPlayer,v,a.piece)),at:position(movingPlayer,movement.route.at(-1),a.piece),player:movingPlayer.id},...movement.effects);
     state.die=previousDie;
@@ -187,12 +204,16 @@ export function useCard(state,index,args={},rng=randomIndex) {
     }
     result.text+=`，击毁敌机 ${enemies} 架、友机 ${friends} 架${blocked?`，${blocked} 架被护盾保护`:''}`;
   }
-  if(kind==='recycle'){actor.pieces[a.piece]=-1;actor.shields[a.piece]=false;drawCards(state,actor,2,rng,'他就堵了奖励');result.effects.push({kind:'recycle',from:result.from,at:position(actor,-1,a.piece)});}
-  if(kind==='double'){result.effects.push({kind:'double',at:position(actor,0)});actor.pieces.flatMap((v,i)=>v<0?[i]:[]).forEach(i=>actor.pieces[i]=0);}
+  if(kind==='recycle'){drawCards(state,actor,2,rng,'他就堵了补牌');result.effects.push({kind:'skip-turn',at:position(actor,0)});state.die=null;state.phase='moving';endTurn(state,rng);result.text+='，抽两张牌并结束本回合';}
+  if(kind==='double'){
+    const grounded=actor.pieces.flatMap((v,i)=>v<0?[i]:[]);
+    if(grounded.length){grounded.forEach(i=>actor.pieces[i]=0);result.effects.push({kind:'double',at:position(actor,0)});}
+    else{drawCards(state,actor,1,rng,'一起起飞换牌');result.effects.push({kind:'resupply',at:position(actor,0)});result.text+='，机场没有飞机，抽一张新卡';}
+  }
   if(kind==='disrupt'||kind==='steal'){
     const [card]=enemy.hand.splice(rng(enemy.hand.length),1);
     if(kind==='steal'){actor.hand.push(card);result.effects.push({kind:'steal',fromPlayer:enemy.id,toPlayer:actor.id});}
-    while(enemy.hand.length<5&&enemy.pendingCards?.length)enemy.hand.push(enemy.pendingCards.shift());
+    while(enemy.hand.length<HAND_LIMIT&&enemy.pendingCards?.length)enemy.hand.push(enemy.pendingCards.shift());
     result.text+=`，${enemy.name}${kind==='steal'?'被偷走':'失去'}一张卡`;
   }
   return result;
@@ -305,7 +326,7 @@ function crossesHomePlane(player,route,enemy,progress){
   // Either direction of the flight crosses the opposite colour's third home-lane cell.
   return enemy.id===(player.id+2)%4&&progress===53&&crossesFlight(route);
 }
-export function move(state, piece, rng=randomIndex,extra=null) {
+export function move(state, piece, rng=randomIndex,extra=null,rewardCaptures=true) {
   if (!extra&&!legalPieces(state).includes(piece)) return null;
   const player = extra?.player||state.players[state.current];
   const multiplier=extra?extra.multiplier:player.pieces[piece]>=0?moveMultiplier(player):1;
@@ -315,7 +336,6 @@ export function move(state, piece, rng=randomIndex,extra=null) {
   const cruise=cruising(player,piece);
   const result = planMove(state,player,player.pieces[piece],steps,extra?.direction||1,cruise);
   if(result.enteredHome&&player.cruise)player.cruise[piece]=false;
-  if(result.barrier!==undefined)state.barriers.splice(state.barriers.indexOf(result.barrier),1);
   result.steps=cruise?(extra?.direction===-1?steps*2:result.walkSteps):steps;result.boosted=boosted;result.cruising=cruise;
   result.from = player.pieces[piece];
   result.captured = [];
@@ -324,9 +344,7 @@ export function move(state, piece, rng=randomIndex,extra=null) {
   const protectedPieces=new Set();
   if(result.shieldStop){
     const defender=state.players.find(p=>p.id===result.shieldStop.player),i=result.shieldStop.piece;
-    defender.shields[i]=false;result.blocked.push(result.shieldStop);
     protectedPieces.add(`${defender.id}:${i}`);
-    result.effects.push({kind:'blocked',at:position(defender,defender.pieces[i],i)});
   }
   function strike(enemy,i){
     const key=`${enemy.id}:${i}`;
@@ -335,12 +353,26 @@ export function move(state, piece, rng=randomIndex,extra=null) {
     if(!hit(state,enemy,i,rng)){
       protectedPieces.add(key);result.blocked.push({player:enemy.id,piece:i});result.effects.push({kind:'blocked',at});return;
     }
-    player.stats.captures++;result.captured.push({player:enemy.id,piece:i});
+    player.stats.captures++;result.captured.push({player:enemy.id,piece:i});result.effects.push({kind:'capture',at});
   }
   // Ordinary transit is safe; flight crossings additionally hit the intersected home cell.
-  const landing = result.route.slice(Math.min(result.walkSteps, result.route.length) - 1);
-  for (const p of new Set(landing)) {
-    if (p === 0 || p > 50 || (result.shieldStop&&p===result.target) || (result.barrier!==undefined&&globalIndex(player,p)===result.barrier)) continue;
+  const encounteredMonsters=new Set();
+  const landingStart=Math.min(result.walkSteps,result.route.length)-1;
+  for(let routeIndex=landingStart;routeIndex<result.route.length;routeIndex++){
+    const p=result.route[routeIndex];
+    if (p === 0 || p > 50 || (result.barrier!==undefined&&globalIndex(player,p)===result.barrier)) continue;
+    for(const monster of state.monsters||[]){
+      if(monster.kills>=2||monster.cell!==globalIndex(player,p)||encounteredMonsters.has(monster.owner))continue;
+      encounteredMonsters.add(monster.owner);const at=position(player,p,piece);
+      if(!hit(state,player,piece,rng)){result.blocked.push({monster:true,player:monster.owner,piece});result.effects.push({kind:'blocked',at});continue;}
+      const owner=state.players.find(v=>v.id===monster.owner);monster.kills++;owner.stats.captures++;drawCards(state,owner,1,rng,'怪兽击杀奖励');
+      result.effects.push({kind:'crash',at});result.destroyed=true;result.monsterDestroyed=true;
+      result.route=result.route.slice(0,routeIndex+1);result.walkSteps=Math.min(result.walkSteps,routeIndex+1);result.target=-1;result.shieldStop=null;delete result.barrier;
+      break;
+    }
+    state.monsters=(state.monsters||[]).filter(m=>m.kills<2);
+    if(result.monsterDestroyed)break;
+    if(result.shieldStop&&p===result.target)continue;
     for (const enemy of state.players) {
       if (allies(state,enemy.id,player.id)) continue;
       enemy.pieces.forEach((enemyP, i) => {
@@ -350,13 +382,20 @@ export function move(state, piece, rng=randomIndex,extra=null) {
       });
     }
   }
+  if(result.shieldStop){
+    const defender=state.players.find(p=>p.id===result.shieldStop.player),i=result.shieldStop.piece;
+    defender.shields[i]=false;result.blocked.push(result.shieldStop);
+    result.effects.push({kind:'blocked',at:position(defender,defender.pieces[i],i)});
+  }
   for(const enemy of state.players){
     if(allies(state,enemy.id,player.id))continue;
     enemy.pieces.forEach((p,i)=>{if(crossesHomePlane(player,result.route,enemy,p))strike(enemy,i);});
   }
+  if(rewardCaptures&&!extra&&result.captured.length)drawCards(state,player,result.captured.length,rng,'正常撞机奖励');
   player.pieces[piece] = result.target;
   if(result.target===FINISH){player.shields[piece]=false;drawCards(state,player,1,rng,'归航奖励');}
   if(result.barrier!==undefined){
+    state.barriers.splice(state.barriers.indexOf(result.barrier),1);
     if(player.shields[piece]){
       player.shields[piece]=false;result.barrierBlocked=true;
       result.effects.push({kind:'blocked',at:RING[result.barrier]});
@@ -368,17 +407,48 @@ export function move(state, piece, rng=randomIndex,extra=null) {
       result.effects.push({kind:'crash',at:RING[result.barrier]});
     }
   }
+  result.monsterMoves=[];
+  if(rewardCaptures&&!extra){const monsterResult=advanceMonsters(state,player.id,state.die,rng);result.monsterMoves=monsterResult.moves;result.effects.push(...monsterResult.effects);}
   state.moves++;
-  if (player.pieces.every(p => p === FINISH)) { state.winner = player.id; state.phase = 'won'; }
+  if (player.pieces.every(p => p === FINISH)) { state.winner = player.id;state.winningPiece=piece; state.phase = 'won'; }
   else state.phase = 'moving';
   return result;
+}
+export function advanceMonsters(state,ownerId,steps,rng=randomIndex){
+  const moves=[],effects=[];
+  if(state.rules!=='skills'||!Number.isInteger(steps)||steps<1||steps>6)return {moves,effects};
+  const owner=state.players.find(p=>p.id===ownerId);if(!owner)return {moves,effects};
+  for(const monster of (state.monsters||[]).filter(m=>m.owner===ownerId)){
+    const route=[RING[monster.cell]];let crashed=false;
+    for(let i=0;i<steps;i++){
+      monster.cell=(monster.cell+1)%52;route.push(RING[monster.cell]);
+      const wall=state.barriers.indexOf(monster.cell);
+      if(wall>=0){state.barriers.splice(wall,1);crashed=true;effects.push({kind:'crash',at:RING[monster.cell]});break;}
+    }
+    let count=0;
+    // Stable player/plane ordering, including friendly fire; at most two lifetime kills.
+    if(!crashed)for(const victim of state.players)for(let piece=0;piece<4&&monster.kills<2;piece++){
+      if(!onRing(victim.pieces[piece])||globalIndex(victim,victim.pieces[piece])!==monster.cell)continue;
+      const at=position(victim,victim.pieces[piece],piece);
+      if(hit(state,victim,piece,rng)){monster.kills++;count++;owner.stats.captures++;effects.push({kind:'capture',at});}
+      else effects.push({kind:'blocked',at});
+    }
+    if(count)drawCards(state,owner,count,rng,'怪兽击杀奖励');
+    moves.push({owner:ownerId,route,kills:monster.kills,vanished:crashed||monster.kills>=2});
+    if(crashed)monster.expired=true;
+  }
+  state.monsters=(state.monsters||[]).filter(m=>m.kills<2&&!m.expired);
+  return {moves,effects};
 }
 export function endTurn(state,rng=randomIndex) {
   if (state.phase === 'won') return;
   if (state.phase === 'roll' || (state.phase === 'choose' && legalPieces(state).length)) return;
   if (state.die !== 6) {
+    const player=state.players[state.current];
+    player.completedTurns=(player.completedTurns??Math.max(0,state.round-1))+1;
+    if(player.completedTurns%4===0)drawCards(state,player,1,rng,'个人四回合补卡');
     state.current = (state.current + 1) % state.players.length; state.turn++;
-    if(state.current===0){state.round++;if((state.round-1)%4===0)state.players.forEach(p=>drawCards(state,p,1,rng,'四轮补卡'));}
+    if(state.current===0)state.round++;
   }
   state.die = null;
   state.skillUsed=false;state.forcedDie=null;
@@ -390,6 +460,7 @@ function positionValue(state,id){
   if(state.players.some(p=>allies(state,p.id,id)&&p.pieces.every(v=>v===FINISH)))return 100000;
   if(state.players.some(p=>!allies(state,p.id,id)&&p.pieces.every(v=>v===FINISH)))return -100000;
   let value=0;
+  for(const monster of state.monsters||[])value+=(allies(state,monster.owner,id)?1:-.48)*(2-monster.kills)*18;
   for(const p of state.players){
     const weight=allies(state,p.id,id)?1:-.48;
     value+=weight*(p.pieces.reduce((sum,v)=>sum+planeValue(v),0)+p.hand.length*7+p.shields.filter(Boolean).length*10);
@@ -405,7 +476,7 @@ function positionValue(state,id){
         if(p<0||p===FINISH)continue;
         const steps=die*moveMultiplier(enemy),route=planMove(state,enemy,p,steps,1,cruising(enemy,piece));
         const landings=new Set(route.route.slice(Math.min(route.walkSteps,route.route.length)-1).filter(v=>onRing(v)&&(route.barrier===undefined||globalIndex(enemy,v)!==route.barrier)).map(v=>globalIndex(enemy,v)));
-        const loss=own.pieces.reduce((sum,v,i)=>sum+((onRing(v)&&landings.has(globalIndex(own,v))||crossesHomePlane(enemy,route.route,own,v))?(own.shields[i]?10:planeValue(v)-(state.rules==='skills'&&own.hand.length<5?7:0)):0),0);
+        const loss=own.pieces.reduce((sum,v,i)=>sum+((onRing(v)&&landings.has(globalIndex(own,v))||crossesHomePlane(enemy,route.route,own,v))?(own.shields[i]?10:planeValue(v)-(state.rules==='skills'&&own.hand.length<HAND_LIMIT?7:0)):0),0);
         worst=Math.max(worst,loss);
       }
       expected+=worst/6;

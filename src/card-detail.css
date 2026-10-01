@@ -44,3 +44,5 @@
   .card-preview{width:72px;height:66px}
 }
 @media(prefers-reduced-motion:reduce){.skill-card{transition:none}.skill-card:not(:disabled):hover,.skill-card:not(:disabled):active{transform:none}}
+
+[data-kind=sacrifice]{--card-accent:#647e52;--card-wash:#eef3e3}

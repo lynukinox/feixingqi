@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { planeSvg } from './plane-model.js';
+import {animateRoute,routeDuration} from './motion.js';
+import {sounds} from './sound.js';
 import { COLORS, FINISH, position, rotatePoint, legalPieces, RING } from './engine.js';
 
 const SIZE=950;
@@ -57,17 +59,27 @@ export class Board extends Phaser.Scene {
     this.pending=state;this.controllableId=controllableId;if(!this.ready)return;
     const legal=legalPieces(state),current=state.players[state.current];
     const activePlayer=!current.ai&&(controllableId===null||current.id===controllableId)&&legal.length?current.id:null;
-    const visualKey=JSON.stringify([state.rules,state.barriers,state.players.map(p=>[p.id,p.pieces,p.shields,p.cruise]),activePlayer,activePlayer===null?[]:legal]);
+    const visualKey=JSON.stringify([state.rules,state.barriers,state.monsters,state.players.map(p=>[p.id,p.pieces,p.shields,p.cruise]),state.phase==='won'?state.winningPiece:null,activePlayer,activePlayer===null?[]:legal]);
     if(this.visualKey===visualKey)return;
     this.visualKey=visualKey;
-    this.tokens.forEach(t=>{this.tweens.killTweensOf(t);t.destroy();});this.tokens=[];
-    this.skillMarkers.forEach(m=>m.destroy());this.skillMarkers=[];
+    this.monsterTokens??=new Map();
+    const monsters=state.monsters||[];
+    for(const [owner,token] of this.monsterTokens)if(!monsters.some(m=>m.owner===owner)){token.destroy();this.monsterTokens.delete(owner);}
+    for(const monster of monsters){
+      let token=this.monsterTokens.get(monster.owner);
+      if(!token){token=this.monsterToken(monster.owner);this.monsterTokens.set(monster.owner,token);}
+      token.setPosition(...RING[monster.cell]);token.setVisible(true);token.getData('counter').setText(`${monster.kills}/2`);
+    }
+    const previous=new Map(this.tokens.map(t=>[`${t.getData('player')}:${t.getData('piece')}`,t]));this.tokens=[];
+    const barrierKey=JSON.stringify([state.rules,state.barriers]);
+    const updateBarriers=barrierKey!==this.barrierKey;this.barrierKey=barrierKey;
+    if(updateBarriers){this.skillMarkers.forEach(m=>m.destroy());this.skillMarkers=[];}
     if(this.numberedRules!==state.rules){
       this.cellLabels?.forEach(label=>label.destroy());
       this.cellLabels=state.rules==='skills'?RING.map(([x,y],i)=>this.label(x,y+16,String(i+1),10,'#425845').setDepth(2)):[];
       this.numberedRules=state.rules;
     }
-    if(state.rules==='skills'){
+    if(state.rules==='skills'&&updateBarriers){
       for(const cell of state.barriers){
         const [x,y]=RING[cell],barrier=this.add.container(x,y).setDepth(9),g=this.add.graphics();
         g.fillStyle(0x42200d,.25).fillEllipse(0,20,48,12);
@@ -83,11 +95,17 @@ export class Board extends Phaser.Scene {
       }
     }
     state.players.forEach(player=>player.pieces.forEach((p,i)=>{
-      const arrived=p===FINISH;
+      const winning=state.phase==='won'&&player.id===state.winner&&i===state.winningPiece;
+      const arrived=p===FINISH&&!winning;
       const point=xy(position(player,arrived?-1:p,i));
-      const overlaps=player.pieces.flatMap((v,n)=>v===p&&p>=0&&!arrived?[n]:[]);
+      const overlaps=winning?[]:player.pieces.flatMap((v,n)=>v===p&&p>=0&&!arrived?[n]:[]);
       if(overlaps.length>1){const n=overlaps.indexOf(i);point.x+=(n%2-.5)*19;point.y+=(Math.floor(n/2)-.5)*19;}
       const active=player.id===current.id&&legal.includes(i)&&!current.ai&&(controllableId===null||player.id===controllableId);
+      const tokenKey=`${player.id}:${i}`,old=previous.get(tokenKey);
+      const appearance=JSON.stringify([point.x,point.y,arrived,active,player.shields?.[i],player.cruise?.[i]]);
+      previous.delete(tokenKey);
+      if(old?.active&&old.getData('appearance')===appearance){this.tokens.push(old);return;}
+      if(old){this.tweens.killTweensOf(old);old.destroy();}
       const c=this.add.container(point.x,point.y),disk=this.add.graphics();
       disk.fillStyle(0x14273d,.12).fillEllipse(0,6,48,42);
       disk.fillStyle(0x14273d,.2).fillCircle(0,3,22);
@@ -107,14 +125,17 @@ export class Board extends Phaser.Scene {
         const number=this.add.text(16,17,String(i+1),{fontFamily:'Arial',fontSize:'12px',fontStyle:'bold',color:'#ffffff',backgroundColor:COLORS[player.id],padding:{x:3,y:1}}).setOrigin(.5);
         c.add([icon,number]);
       }
-      c.setSize(52,52).setDepth(active?20:10).setData({player:player.id,piece:i});
+      c.setSize(52,52).setDepth(active?20:10).setData({player:player.id,piece:i,appearance});
       if(active){let pressed=null;c.setInteractive({useHandCursor:true}).on('pointerdown',pointer=>{pressed=pointer.id;}).on('pointerout',()=>{pressed=null;}).on('pointerup',pointer=>{if(pressed===pointer.id&&pointer.getDistance()<20)this.onPiece(i);pressed=null;});this.tweens.add({targets:c,scale:1.1,duration:650,yoyo:true,repeat:-1});}
       this.tokens.push(c);
     }));
+    for(const old of previous.values()){this.tweens.killTweensOf(old);old.destroy();}
   }
   playEffects(effects=[]){
     if(!this.ready||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     for(const e of effects){
+      if(e.kind==='monster-move'){void this.animateMonsters([e]);continue;}
+      if(e.kind==='capture')continue;
       if(!e.at)continue;
       const [x,y]=e.at;
       const burst=(text,color)=>{
@@ -125,30 +146,50 @@ export class Board extends Phaser.Scene {
       };
       if(e.kind==='extra-flight'){
         const [sx,sy]=e.from,ghost=this.add.image(sx,sy,`plane-${e.player}`).setDisplaySize(46,46).setDepth(65).setRotation((e.player+1)*Math.PI/2);
-        const points=[...e.route];
-        const advance=()=>{const p=points.shift();if(!p){ghost.destroy();burst('额外飞行','#368fa9');return;}
-          this.tweens.add({targets:ghost,x:p[0],y:p[1],duration:180,onComplete:advance});};advance();
+        void animateRoute(this,ghost,[e.from,...e.route]).then(()=>{if(ghost.active){ghost.destroy();burst('额外飞行','#368fa9');}});
       }else if(e.kind==='missile'||e.kind==='recycle'){
         const [sx,sy]=e.from,projectile=this.label(sx,sy,e.kind==='missile'?'➤':'✈',38,e.kind==='missile'?'#dd673d':'#6384a5').setDepth(65);
         projectile.setRotation(Math.atan2(y-sy,x-sx));
         this.tweens.add({targets:projectile,x,y,duration:500,ease:'Sine.easeIn',onComplete:()=>{projectile.destroy();burst(e.kind==='recycle'?'他就堵了 +2':e.blocked?'护盾抵挡':'命中！',e.blocked?'#368fa9':'#d96a38');}});
-      }else burst(({blocked:'护盾破裂',shield:'护盾已展开',cruise:'双倍巡航 ×2',barrier:'城墙',crash:'撞毁！',double:'一起起飞'})[e.kind]||'技能生效',e.kind==='blocked'||e.kind==='shield'||e.kind==='cruise'?'#368fa9':'#d58a38');
+      }else burst(({summon:'怪兽登场！','skip-turn':'跳过回合 · 抽 2 张',resupply:'补充 1 张卡',blocked:'护盾破裂',shield:'护盾已展开',cruise:'双倍巡航 ×2',barrier:'城墙',crash:'撞毁！',double:'一起起飞'})[e.kind]||'技能生效',e.kind==='blocked'||e.kind==='shield'||e.kind==='cruise'?'#368fa9':'#d58a38');
     }
   }
-  async animate(player,piece,route) {
+  monsterToken(owner){
+    const token=this.add.container(0,0).setDepth(26),g=this.add.graphics();
+    g.fillStyle(0x294641,.25).fillEllipse(0,18,52,12);
+    g.fillStyle(0x667853).fillRoundedRect(-23,-23,46,44,14);
+    g.lineStyle(3,color(owner)).strokeRoundedRect(-23,-23,46,44,14);
+    g.fillStyle(0xd4c191).fillTriangle(-20,-14,-26,-34,-9,-23).fillTriangle(20,-14,26,-34,9,-23);
+    g.fillStyle(0xfff6d8).fillCircle(-9,-8,7).fillCircle(9,-8,7);
+    g.fillStyle(0x243b32).fillCircle(-8,-8,3).fillCircle(8,-8,3);
+    g.fillStyle(0x283e31).fillRoundedRect(-12,3,24,10,4);
+    g.fillStyle(0xfff6d8).fillTriangle(-8,3,-3,3,-5,9).fillTriangle(3,3,8,3,5,9);
+    const counter=this.label(0,29,'0/2',12,'#fff').setBackgroundColor(COLORS[owner]);token.add([g,counter]);token.setData('counter',counter);return token;
+  }
+  async animateMonsters(moves=[]){
+    if(!this.ready)return;
+    await Promise.all(moves.map(async movement=>{
+      const stored=this.monsterTokens?.get(movement.owner);stored?.setVisible(false);
+      const ghost=this.monsterToken(movement.owner);ghost.setPosition(...movement.route[0]);ghost.getData('counter').setText(`${movement.kills}/2`);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await animateRoute(this,ghost,movement.route);
+      if(stored?.active){
+        stored.setPosition(...movement.route.at(-1));
+        stored.getData('counter').setText(`${movement.kills}/2`);
+        stored.setVisible(!movement.vanished);
+      }
+      ghost.destroy();
+    }));
+  }
+  async animate(player,piece,route,monsterMoves=[]) {
     this.visualKey=null;
     const token=this.tokens.find(t=>t.getData('player')===player.id&&t.getData('piece')===piece);if(!token)return;
+    token.setData('appearance',null);
     this.tweens.killTweensOf(token);token.setScale(1).setDepth(30);
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    for(const p of route){
-      if(!token.active)return;
-      const point=xy(position(player,p,piece));
-      await new Promise(resolve=>{
-        const done=()=>{token.off('destroy',done);resolve();};
-        token.once('destroy',done);
-        this.tweens.add({targets:token,x:point.x,y:point.y,duration:160,ease:'Sine.easeInOut',onComplete:done,onStop:done});
-      });
-    }
+    const points=[[token.x,token.y],...route.map(p=>position(player,p,piece))];
+    sounds.move(points,routeDuration(points));
+    await Promise.all([animateRoute(this,token,points),this.animateMonsters(monsterMoves)]);
+    if(route.at(-1)===FINISH)sounds.finish();
   }
 }
 export function mountBoard(parent,onPiece) {

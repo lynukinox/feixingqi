@@ -15,4 +15,5 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY src/engine.js ./src/engine.js
+COPY src/signals.js ./src/signals.js
 CMD ["node", "server/index.js"]

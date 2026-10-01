@@ -1,6 +1,7 @@
 // Small vector illustrations stay crisp on phones without loading image assets.
 const plane='<path d="M0-19 5-5 19 3v5L5 4v9l6 5v3L0 18l-11 3v-3l6-5V4l-14 4V3L-5-5Z" fill="var(--card-accent)"/><path d="M0-14V13" stroke="#fff" opacity=".65"/>';
 const artwork={
+  sacrifice:'<path d="m29 31-5-16 17 10m22 0 17-10-5 16" fill="#d7c293"/><rect x="27" y="26" width="50" height="43" rx="15" fill="#81916d"/><g fill="#fff5d6" stroke="none"><circle cx="41" cy="43" r="7"/><circle cx="63" cy="43" r="7"/></g><g fill="#344c35" stroke="none"><circle cx="42" cy="43" r="3"/><circle cx="62" cy="43" r="3"/><rect x="40" y="55" width="24" height="7" rx="3"/></g><path d="m44 55 3 5 3-5m5 0 3 5 3-5" fill="#fff5d6" stroke="none"/>',
   cruise:'<path d="M19 32h19M14 44h18M22 57h15" stroke-width="3" opacity=".5"/><g transform="translate(59 38) rotate(90) scale(.8)">'+plane+'</g><text x="62" y="76" text-anchor="middle" fill="var(--card-accent)" stroke="none" font-family="Arial,sans-serif" font-size="21" font-weight="700">×2</text>',
   dice:'<path d="m39 22 27 6 10 25-23 18-26-17Z" fill="var(--card-accent)" opacity=".14"/><rect x="31" y="24" width="42" height="42" rx="10" fill="#fffaf0" transform="rotate(-12 52 45)"/><g fill="var(--card-accent)" stroke="none"><circle cx="40" cy="36" r="3"/><circle cx="61" cy="32" r="3"/><circle cx="51" cy="45" r="3"/><circle cx="43" cy="58" r="3"/><circle cx="64" cy="54" r="3"/></g><path d="m77 20 3 5 6 1-5 4-1 6-4-5-6-1 5-4Z" fill="#e8bb65" stroke="none"/>',
   barrier:'<path d="M25 69V30h10v9h11V27h12v12h11v-9h10v39Z" fill="#f4dec5"/><path d="M25 49h54M25 60h54M40 39v10m20 0v11m-20 0v9M58 39v10" opacity=".55"/><path d="M45 69V57a7 7 0 0 1 14 0v12" fill="var(--card-accent)"/><path d="M23 72h58"/>',
@@ -14,7 +15,7 @@ const artwork={
   steal:'<rect x="24" y="26" width="29" height="41" rx="5" fill="#e7d8c8" transform="rotate(-13 38 46)"/><rect x="51" y="31" width="29" height="41" rx="5" fill="#fff9ee" transform="rotate(12 65 50)"/><path d="m31 20 9-5q18-9 33 11m-1-10 2 11-11-1"/><path d="m63 42 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" fill="#e5bd78" stroke="none"/>',
   hidden:'<path d="m52 20 27 27-27 27-27-27Z" fill="var(--card-wash)"/><g transform="translate(52 47) scale(.65)">'+plane+'</g>'
 };
-const metadata={dice:['操控','自选 1–6 点'],barrier:['布置','触碰即拦截'],missile:['攻击','范围 3 格'],shield:['防御','抵挡 1 次'],disrupt:['干扰','对手弃 1 张'],recycle:['补给','撤回 · 抽 2 张'],double:['起飞','全队出发'],triple:['强化','可叠加 2 层'],retreat:['位移','敌我倒退 4 格'],steal:['夺取','随机偷 1 张'],hidden:['未知','等待揭晓']};
+const metadata={sacrifice:['召唤','献祭 · 两次击杀'],dice:['操控','自选 1–6 点'],barrier:['布置','触碰即拦截'],missile:['攻击','范围 3 格'],shield:['防御','抵挡 1 次'],disrupt:['干扰','对手弃 1 张'],recycle:['补给','跳过回合 · 抽 2 张'],double:['起飞','全部起飞 · 无机换牌'],triple:['强化','可叠加 2 层'],retreat:['位移','敌我倒退 4 格'],steal:['夺取','随机偷 1 张'],hidden:['未知','等待揭晓']};
 export function cardArt(kind){
   return `<svg viewBox="0 0 104 88" fill="none" stroke="var(--card-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="52" cy="75" rx="30" ry="4" fill="var(--card-accent)" stroke="none" opacity=".08"/><circle cx="52" cy="44" r="33" stroke-dasharray="2 5" opacity=".16"/><path d="M15 25h6m-3-3v6M84 63h6m-3-3v6" opacity=".45"/>${artwork[kind]||artwork.hidden}</svg>`;
 }

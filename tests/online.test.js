@@ -11,6 +11,54 @@ async function fixture(t,options={}){
 }
 const call=(socket,event,data={})=>new Promise(resolve=>socket.emit(event,data,resolve));
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+test('summoned monster moves and rewards its owner even when no plane can use the die',async t=>{
+ const {server,client}=await fixture(t,{rollDie:()=>1,turnMs:600000});const a=await client(),b=await client();
+ const made=await call(a,'create',{name:'怪兽甲',rules:'skills'}),r=server.rooms.get(made.room.code);
+ await call(b,'join',{name:'怪兽乙',code:r.code});await call(a,'start',{revision:r.revision});
+ r.state.players[0].pieces=[5,-1,-1,-1];r.state.players[0].hand=['sacrifice'];r.state.players[1].pieces=[32,32,-1,-1];r.state.players[1].hand=[];
+ assert.equal((await call(a,'card',{revision:r.revision,index:0,args:{piece:0}})).ok,true);
+ assert.equal((await call(a,'roll',{revision:r.revision})).ok,true);
+ assert.equal(r.state.monsters.length,0);assert.equal(r.state.players[0].stats.captures,2);assert.equal(r.state.players[0].hand.length,2);assert.equal(r.state.current,1);
+ assert.equal(r.event.effects.some(e=>e.kind==='monster-move'),true);
+});
+
+test('disconnect grace protects action, cancels on return, and later hands seat to AI',async t=>{
+ const {server,client}=await fixture(t,{disconnectGraceMs:180,botDelayMs:1000});
+ const a=await client(),b=await client();
+ const made=await call(a,'create',{name:'甲'}),r=server.rooms.get(made.room.code);
+ await call(b,'join',{code:r.code,name:'乙'});await call(a,'start',{revision:r.revision});
+ assert.ok(r.deadline-Date.now()>29000&&r.deadline-Date.now()<=30000);
+ a.disconnect();await wait(40);
+ assert.equal(!!r.members[0].bot,false);assert.equal(r.timer,null);assert.ok(r.members[0].reconnectUntil>Date.now());
+ const replacement=await client();await call(replacement,'join',{code:r.code,token:made.token});
+ await wait(200);assert.equal(!!r.members[0].bot,false);assert.equal(r.members[0].reconnectUntil,null);assert.ok(r.timer);
+ replacement.disconnect();await wait(240);
+ assert.equal(r.members[0].bot,true);assert.equal(r.state.players[0].ai,true);assert.ok(r.timer);
+ const returned=await client();await call(returned,'join',{code:r.code,token:made.token});
+ assert.equal(r.members[0].bot,false);assert.equal(r.state.players[0].ai,false);assert.ok(r.deadline-Date.now()>29000);
+});
+
+test('2v2 swaps require consent, retain host and credentials, reject in-game and stale requests',async t=>{
+ const {server,client}=await fixture(t,{turnMs:600000});const clients=await Promise.all([client(),client(),client(),client()]);
+ const made=await call(clients[0],'create',{name:'换位甲',rules:'skills2v2'}),room=server.rooms.get(made.room.code);
+ for(let i=1;i<4;i++)await call(clients[i],'join',{code:room.code,name:`换位${i}`});
+ const ids=room.members.map(m=>m.id),token=room.members[0].token;
+ assert.equal((await call(clients[0],'swap-request',{revision:room.revision,target:ids[1]})).ok,true);
+ const requestId=room.swap.id;
+ assert.equal((await call(clients[2],'swap-reply',{revision:room.revision,requestId,decision:'accept'})).ok,false);
+ assert.equal((await call(clients[1],'swap-reply',{revision:room.revision,requestId,decision:'accept'})).ok,true);
+ assert.deepEqual(room.members.map(m=>m.id),[ids[1],ids[0],ids[2],ids[3]]);assert.equal(room.hostId,ids[0]);assert.equal(room.members[1].token,token);
+ assert.equal((await call(clients[1],'swap-reply',{revision:room.revision,requestId,decision:'accept'})).ok,false);
+ assert.equal((await call(clients[0],'start',{revision:room.revision})).ok,true);
+ assert.equal((await call(clients[0],'swap-request',{revision:room.revision,target:ids[2]})).ok,false);
+ room.state.phase='won';room.state.winner=0;
+ await call(clients[0],'swap-request',{revision:room.revision,target:ids[2]});
+ await call(clients[2],'swap-reply',{revision:room.revision,requestId:room.swap.id,decision:'reject'});assert.equal(room.swap,null);assert.ok(room.state);
+ await call(clients[0],'swap-request',{revision:room.revision,target:ids[2]});
+ await call(clients[2],'swap-reply',{revision:room.revision,requestId:room.swap.id,decision:'accept'});assert.equal(room.state,null);
+ assert.equal((await call(clients[0],'start',{revision:room.revision})).ok,true);assert.equal(room.state.players[2].name,'换位甲');
+});
 test('skill rooms keep hands private, enforce ownership and revisions, restore on reconnect',async t=>{
   const {server,client}=await fixture(t,{rollDie:()=>1,cardRandom:()=>0});const a=await client(),b=await client();
   const created=await call(a,'create',{name:'甲',rules:'skills'});await call(b,'join',{code:created.room.code,name:'乙'});

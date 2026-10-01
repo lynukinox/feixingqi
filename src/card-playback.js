@@ -21,7 +21,7 @@ export function mountCardPlayback(){
         {offset:.15,opacity:1,transform:'translate(-50%,-50%) scale(1)'},
         {offset:.8,opacity:1,transform:'translate(-50%,-50%) scale(1)'},
         {opacity:0,transform:'translate(-50%,-65%) scale(.98)'}
-      ],{duration:2000,easing:'ease-out'});
+      ],{duration:1800,easing:'ease-out'});
       toast._animation=animation;
       try{await animation.finished;}catch{/* Reset cancels a previous game's effects. */}
       toast.remove();

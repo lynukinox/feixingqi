@@ -17,6 +17,10 @@ try{
  await mkdir('artifacts',{recursive:true});await b.locator('#board').screenshot({path:'artifacts/card-playback-mobile.png'});
  assert.equal(await b.locator('#card-playback').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
  for(const p of [a,b])await expect(p.locator('.airport-card')).toHaveCount(0);
+ await a.locator('#roll').click();await expect(a.locator('#log')).not.toContainText('掷出了');
  await b.reload();await expect(b.locator('#room-card')).toBeVisible();await expect(b.locator('.airport-card')).toHaveCount(0);
+ await expect(b.locator('.log-panel h3')).toHaveText('用卡动态');
+ await expect(b.locator('#log')).toContainText('强行顶');await expect(b.locator('#log')).toContainText('双倍巡航');
+ await expect(b.locator('#log')).not.toContainText('掷出了');
  assert.deepEqual(errors,[]);console.log('PASS: both phones show caster-airport cards in order, expire, do not intercept input or replay on reconnect.');
 }finally{await browser.close();await server.close();}
