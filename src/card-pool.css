@@ -1,0 +1,7 @@
+.card-pool{margin:16px 0;padding:12px;border:1px solid #dce4d5;border-radius:12px;background:#f6f8ef}
+.card-pool[hidden]{display:none}.card-pool summary{font-size:14px;font-weight:600;color:#486044;cursor:pointer}.card-pool summary span{float:right;font-size:12px;color:#798773}
+.card-pool p{font-size:11px;line-height:1.6;color:#788371;margin:10px 0}.pool-actions{display:flex;gap:8px;margin-bottom:10px}.pool-actions button{border:1px solid #d5dfca;background:#fffdf7;padding:6px 10px;border-radius:7px;color:#52694a;font-size:12px;cursor:pointer}
+.pool-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.card-pool .pool-options label{display:flex;align-items:center;gap:7px;margin:0;padding:8px 6px;background:#fffdf7;border-radius:7px;font-size:12px;color:#40583a;cursor:pointer}.card-pool .pool-options input{appearance:auto;width:16px;height:16px;margin:0;padding:0;flex:none;accent-color:#63834f}.pool-options small{display:block;font-size:10px;color:#8a9483;margin-top:3px}.card-pool .pool-error{color:#b75242;margin-bottom:0}.pool-error:empty{display:none}
+.room-card-pool{font-size:11px;line-height:1.7;margin:10px 0;color:#6c7c61;overflow-wrap:anywhere}
+#online-dialog .card-pool .pool-options input,#setup-dialog .card-pool .pool-options input{appearance:auto;flex:0 0 16px;width:16px;height:16px;min-width:16px;margin:0;padding:0;border-radius:3px;accent-color:#63834f}
+.pool-options label>span{min-width:0;white-space:nowrap}

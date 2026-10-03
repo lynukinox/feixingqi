@@ -7,6 +7,8 @@ import {cardArt,cardFace} from './card-art.js';
 export function mountSkills({getState,getOnline,isBusy,play,discard}) {
   const panel=document.createElement('section');panel.id='skills-panel';panel.className='skills-panel';
   document.querySelector('#piece-actions').after(panel);
+  const teammatePanel=document.createElement('section');teammatePanel.className='teammate-hand';teammatePanel.hidden=true;panel.before(teammatePanel);
+  let teammateKey='';
   const dialog=document.createElement('dialog');dialog.id='card-dialog';
   dialog.innerHTML='<button class="close" aria-label="取消出牌">×</button><div class="eyebrow">FLIGHT SKILL</div><h2></h2><p class="card-description"></p><form><div id="missile-source-field" hidden><label for="missile-source">第一步：选择自己的发射飞机</label><select id="missile-source"></select></div><label for="card-target">选择目标</label><select id="card-target"></select><div id="barrier-map"></div><p class="modal-note">确认后消耗此卡，掷骰前还可继续使用其他卡。</p><button class="primary-button" type="submit">确认使用</button></form>';
   document.body.append(dialog);
@@ -32,7 +34,7 @@ export function mountSkills({getState,getOnline,isBusy,play,discard}) {
     const launchers=state.players[state.current].pieces.flatMap((p,i)=>p>0&&p<=50?[i]:[]);
     if(!options.length)return;
     selection={index,options};
-    boardButton.hidden=!['missile','shield','barrier','cruise'].includes(kind);
+    boardButton.hidden=!['missile','shield','barrier','cruise','bomb'].includes(kind);
     boardButton.onclick=()=>{
       picker.begin({kind,state,options,onBack:()=>dialog.showModal(),onPick:args=>{
         target.value=String(selection.options.findIndex(o=>Object.keys(o.args).every(k=>o.args[k]===args[k])));mark();dialog.showModal();
@@ -43,7 +45,7 @@ export function mountSkills({getState,getOnline,isBusy,play,discard}) {
     dialog.querySelector('.modal-note').textContent=kind==='recycle'?'确认后消耗此卡，抽两张牌并直接结束本回合。':'确认后消耗此卡，掷骰前还可继续使用其他卡。';
     dialog.querySelector('.card-description').textContent=CARDS[kind].description;
     sourceField.hidden=true;confirm.disabled=false;target.disabled=false;
-    dialog.querySelector('label[for=card-target]').textContent=kind==='missile'?'选择发射飞机（将命中列出的所有飞机）':kind==='dice'?'选择飞机和额外步数':'选择目标';
+    dialog.querySelector('label[for=card-target]').textContent=kind==='missile'?'选择发射飞机（将命中列出的飞机和城墙）':kind==='dice'?'选择飞机和额外步数':'选择目标';
     target.innerHTML=options.map((o,i)=>`<option value="${i}">${escapeHTML(o.label)}</option>`).join('');
     map.innerHTML=kind==='barrier'?`<p>点击小棋盘选格，也可用上方列表选择。</p><svg viewBox="0 0 950 950" role="group" aria-label="选择城墙位置"><image href="/board.svg" width="950" height="950"/>${options.map((o,i)=>{const [x,y]=RING[o.args.cell];return `<g data-option="${i}" role="button" tabindex="0" aria-label="${o.label}"><circle cx="${x}" cy="${y}" r="24"/><text x="${x}" y="${y+7}" text-anchor="middle">${o.args.cell+1}</text></g>`;}).join('')}</svg>`:'';
     map.querySelectorAll('[data-option]').forEach(g=>{
@@ -54,6 +56,14 @@ export function mountSkills({getState,getOnline,isBusy,play,discard}) {
   function render(){
     const state=getState(),online=getOnline(),room=online?.room;
     panel.hidden=state.rules!=='skills'||(room&&!room.state);
+    const viewer=room?.state?state.players[room.members.findIndex(m=>m.id===online.memberId)]:null;
+    const teammate=viewer&&state.teamMode?state.players.find(p=>p.id!==viewer.id&&p.id%2===viewer.id%2):null;
+    teammatePanel.hidden=!teammate;
+    const nextTeammateKey=JSON.stringify(teammate?[teammate.id,teammate.name,teammate.hand]:null);
+    if(nextTeammateKey!==teammateKey){
+      teammateKey=nextTeammateKey;
+      teammatePanel.innerHTML=teammate?`<div class="players-title"><h3>队友 · ${escapeHTML(teammate.name)}</h3><span>${teammate.hand.length} 张手牌</span></div><div class="teammate-cards">${teammate.hand.map(kind=>`<span class="teammate-card" data-team-card="${kind||'hidden'}" title="${escapeHTML(CARDS[kind]?.description||'')}" >${escapeHTML(CARDS[kind]?.name||'隐藏手牌')}</span>`).join('')||'<span class="skill-hint">队友暂无手牌</span>'}</div><p class="teammate-note">手牌互相可见，由队友本人使用</p>`:'';
+    }
     const key=JSON.stringify([state.current,state.phase,state.skillUsed,state.players.map(p=>[p.hand,p.pendingCards]),room?.revision,isBusy()]);
     if(key!==lastKey){picker.clear();if(dialog.open)dialog.close();}lastKey=key;
     if(panel.hidden)return;
@@ -61,7 +71,7 @@ export function mountSkills({getState,getOnline,isBusy,play,discard}) {
     if(!owner)return;panel.dataset.owner=String(owner.id);
     const canPlay=!isBusy()&&!owner.ai&&state.phase==='roll'&&!owner.pendingCards?.length&&(!room||online.canPlay());
     const hidden=!room&&owner.ai;
-    const viewKey=JSON.stringify([state.matchId,state.current,state.phase,state.round,state.teamMode,state.barriers,state.monsters,state.players.map(p=>[p.name,p.ai,p.pieces,p.hand,p.pendingCards,p.shields,p.cruise,p.triple]),owner.id,!!room,canPlay,hidden,isBusy()]);
+    const viewKey=JSON.stringify([state.matchId,state.current,state.phase,state.round,state.teamMode,state.barriers,state.monsters,state.bombs,state.players.map(p=>[p.name,p.ai,p.pieces,p.hand,p.pendingCards,p.shields,p.cruise,p.triple]),owner.id,!!room,canPlay,hidden,isBusy()]);
     if(viewKey===renderedKey)return;renderedKey=viewKey;
     if(owner.pendingCards?.length&&!hidden){
       const choices=[...owner.hand,owner.pendingCards[0]];
@@ -70,10 +80,11 @@ export function mountSkills({getState,getOnline,isBusy,play,discard}) {
       return;
     }
     const hint=state.phase==='won'?'本局已结束':canPlay?'掷骰前可连续出牌，也可直接掷骰':'等待自己的掷骰阶段出牌';
+    const ownBombs=(state.bombs||[]).filter(b=>b.owner===owner.id);
     setPanel(`<div class="players-title"><h3>${room?'我的':escapeHTML(owner.name)+'的'}技能卡</h3><span>${owner.hand.length} / ${HAND_LIMIT}</span></div><p class="skill-hint">${hint}${owner.triple?' · 强行顶 '+tripleLayers(owner)+'/2 层，下一次移动 ×'+moveMultiplier(owner):''}</p><div class="skill-hand">${owner.hand.map((kind,index)=>{
       const card=hidden?null:CARDS[kind],enabled=canPlay&&cardOptions(state,index).length>0;
       return `<button type="button" class="skill-card" data-kind="${card?kind:'hidden'}" data-card="${index}" ${enabled?'':'disabled'} title="${card?escapeHTML(card.description):'对手的手牌'}">${cardFace(card?kind:'hidden',card?.name||'隐藏手牌',enabled?'点击使用 ↗':canPlay?'暂无有效目标':'等待使用')}</button>`;
-    }).join('')||'<p class="skill-empty">暂无手牌，归航或被撞毁可补卡。</p>'}</div><p class="skill-round">第 ${state.round} 轮 · 再完成 ${4-(state.round-1)%4} 轮补卡</p>`);
+    }).join('')||'<p class="skill-empty">暂无手牌，归航或被撞毁可补卡。</p>'}</div>${ownBombs.length?`<p class="skill-hint bomb-countdown">我的炸弹：${ownBombs.map(b=>`${b.cell+1} 号格 · ${b.remaining} 回合`).join('；')}。棋盘数字表示最近引爆倒计时，× 表示同格数量。</p>`:''}<p class="skill-round">第 ${state.round} 轮 · 再完成 ${4-(state.round-1)%4} 轮补卡</p>`);
     if(canPlay&&owner.hand.length){
       const button=document.createElement('button');button.className='secondary-button';button.textContent='主动弃牌';
       button.onclick=()=>{

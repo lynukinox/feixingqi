@@ -1,4 +1,4 @@
-import {position,RING,COLORS,missileTargets,missileRange} from './engine.js';
+import {position,RING,COLORS,missileTargets,missileRange,roadRange,globalIndex} from './engine.js';
 
 export function createBoardPicker(){
   const board=document.querySelector('#board'),overlay=document.createElement('div'),hint=document.createElement('div');
@@ -23,11 +23,21 @@ export function createBoardPicker(){
       if(stack.length>1){const i=stack.indexOf(piece);p[0]+=(i%2-.5)*19;p[1]+=(Math.floor(i/2)-.5)*19;}return p;
     }
     const choose=args=>{clear();onPick(args);};
-    if(kind==='missile'){
-      heading('选择发射飞机，再确认范围内所有目标（包括友机）');
+    if(kind==='bomb'){
+      heading('选择己方飞机放置炸弹，飞机保留');
+      for(const o of options)marker(point(actor,o.args.piece),String(o.args.piece+1),COLORS[actor.id],()=>{
+        overlay.replaceChildren();heading('沿道路 5 格，含最终航道：敌我均受影响，点击确认放置');
+        for(const cell of roadRange(state,globalIndex(actor,actor.pieces[o.args.piece]),5)){
+          const [x,y]=cell.at,dot=document.createElement('i');dot.className='range-cell';dot.style.left=`${x/9.5}%`;dot.style.top=`${y/9.5}%`;overlay.append(dot);
+        }
+        marker(point(actor,o.args.piece),'✓',COLORS[actor.id],()=>choose(o.args),'确认放置定时炸弹');
+      },o.label);
+    }
+    else if(kind==='missile'){
+      heading('选择发射飞机，确认范围内飞机和城墙（包括友机）');
       for(const o of options)marker(point(actor,o.args.piece),String(o.args.piece+1),COLORS[actor.id],()=>{
         overlay.replaceChildren();
-        heading('沿航道 3 格，含最终航道：点击发射飞机确认，友机也会受伤');
+        heading('沿航道 3 格，含最终航道：摧毁城墙，友机也会受伤，点击发射飞机确认');
         for(const cell of missileRange(state,actor,o.args.piece)){
           const [x,y]=cell.at,dot=document.createElement('i');dot.className='range-cell';dot.style.left=`${x/9.5}%`;dot.style.top=`${y/9.5}%`;overlay.append(dot);
         }

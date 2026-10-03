@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState,useCard,cardOptions,advanceMonsters,globalIndex,roll,move} from '../src/engine.js';
 const game=()=>{const s=createState({rules:'skills',mode:'local',count:4,rng:()=>0});s.players.forEach(p=>p.hand=[]);s.players[0].hand=['sacrifice'];s.players[0].pieces=[5,1,-1,-1];return s;};
+test('fixed dice follows cruise and triple but not flight jumps, and emits monster animation',()=>{
+ const s=game(),p=s.players[0];p.pieces=[12,-1,-1,-1];p.cruise[0]=true;p.triple=1;p.hand=['dice'];s.monsters=[{owner:0,cell:35,kills:0}];
+ const r=useCard(s,0,{piece:0,value:1},()=>0);
+ assert.equal(p.pieces[0],34);assert.equal(s.monsters[0].cell,41);assert.equal(r.effects.find(e=>e.kind==='monster-move').route.length,7);
+});
+test('retreat follows own plane backwards with boosts; enemy retreat moves neither monster',()=>{
+ const s=game(),p=s.players[0];p.pieces=[40,-1,-1,-1];p.hand=['retreat'];p.triple=1;p.cruise[0]=true;
+ s.monsters=[{owner:0,cell:5,kills:0},{owner:1,cell:40,kills:0}];useCard(s,0,{target:0,piece:0},()=>0);
+ assert.equal(s.monsters[0].cell,33);assert.equal(s.monsters[1].cell,40);
+ p.hand=['retreat'];s.players[1].pieces[0]=20;useCard(s,0,{target:1,piece:0},()=>0);
+ assert.equal(s.monsters[0].cell,33);assert.equal(s.monsters[1].cell,40);
+});
+test('retreat monster uses actual clamped steps and reverse wall collision',()=>{
+ const s=game(),p=s.players[0];p.pieces=[2,-1,-1,-1];p.hand=['retreat'];s.monsters=[{owner:0,cell:0,kills:0}];
+ useCard(s,0,{target:0,piece:0},()=>0);assert.equal(p.pieces[0],0);assert.equal(s.monsters[0].cell,50);
+ s.barriers=[49];const r=advanceMonsters(s,0,4,()=>0,[],-1);assert.equal(s.monsters.length,0);assert.equal(r.moves[0].route.length,2);assert.deepEqual(s.barriers,[]);
+});
 test('sacrifice only allows common track and clears buffs without compensation; one monster per owner',()=>{
  const s=game(),p=s.players[0];p.pieces=[-1,0,51,56];assert.deepEqual(cardOptions(s,0),[]);
  p.pieces[0]=5;p.shields[0]=true;p.cruise[0]=true;useCard(s,0,{piece:0},()=>0);
@@ -14,10 +31,10 @@ test('monster kills at most two stacked victims including friendlies and awards 
  assert.equal(s.monsters.length,0);assert.equal(r.moves[0].vanished,true);assert.equal(s.players[0].stats.captures,2);assert.equal(s.players[0].stats.destroyed,2);
  assert.deepEqual(s.players[0].pieces,[-1,8,-1,-1]);assert.equal(s.players[0].shields[1],false);assert.equal(s.players[0].hand.length,4);
 });
-test('normal move uses raw dice despite boosts; fixed dice and skipped turn do not move monster',()=>{
+test('normal and fixed dice moves follow multiplied steps without jump distance',()=>{
  const s=game();useCard(s,0,{piece:0},()=>0);const cell=s.monsters[0].cell;
- s.players[0].triple=2;s.players[0].hand=['dice'];useCard(s,0,{piece:1,value:2},()=>0);assert.equal(s.monsters[0].cell,cell);
- s.players[0].triple=2;roll(s,2);const result=move(s,1,()=>0);assert.equal(s.monsters[0].cell,(cell+2)%52);assert.equal(result.monsterMoves[0].route.length,3);
+ s.players[0].triple=2;s.players[0].hand=['dice'];useCard(s,0,{piece:1,value:2},()=>0);assert.equal(s.monsters[0].cell,(cell+18)%52);
+ s.players[0].triple=2;roll(s,2);const result=move(s,1,()=>0);assert.equal(s.monsters[0].cell,(cell+36)%52);assert.equal(result.monsterMoves[0].route.length,19);
 });
 test('monster bypasses transit planes and final lane, wraps ring, and respects ownership',()=>{
  const s=game();s.monsters=[{owner:0,cell:51,kills:0}];s.players[0].pieces=[1,51,0,-1];s.barriers=[1];
@@ -30,10 +47,10 @@ test('landing on monster destroys mover before a color jump and awards monster o
  assert.equal(result.monsterDestroyed,true);assert.deepEqual(result.route,[2]);assert.equal(s.players[0].pieces[0],-1);
  assert.equal(s.players[0].hand.length,1);assert.equal(s.players[1].hand.length,1);assert.equal(s.players[1].stats.captures,1);assert.equal(s.monsters[0].kills,1);
 });
-test('ordinary transit is safe; shield blocks landing and allows the remaining jump',()=>{
+test('ordinary transit is safe; shield stops plane on monster cell without jumping',()=>{
  const s=game();s.players[0].pieces[0]=1;s.monsters=[{owner:1,cell:1,kills:0}];roll(s,3);move(s,0,()=>0);assert.equal(s.players[0].pieces[0],4);assert.equal(s.monsters[0].kills,0);
  s.phase='roll';s.players[0].pieces[0]=1;s.players[0].shields[0]=true;roll(s,1);const result=move(s,0,()=>0);
- assert.equal(s.players[0].pieces[0],6);assert.equal(s.players[0].shields[0],false);assert.equal(s.monsters[0].kills,0);assert.equal(result.blocked[0].monster,true);
+ assert.equal(s.players[0].pieces[0],2);assert.deepEqual(result.route,[2]);assert.equal(result.jump,false);assert.equal(s.players[0].shields[0],false);assert.equal(s.monsters[0].kills,0);assert.equal(result.blocked[0].monster,true);
 });
 test('skill landing also feeds monster; second kill removes it',()=>{
  const s=game();s.players[0].pieces[0]=1;s.players[0].hand=['dice'];s.monsters=[{owner:1,cell:1,kills:1}];
@@ -42,4 +59,31 @@ test('skill landing also feeds monster; second kill removes it',()=>{
 test('monster removes first wall on its route then vanishes without kills or rewards',()=>{
  const s=game();s.monsters=[{owner:0,cell:51,kills:1}];s.barriers=[1,2];s.players[0].hand=[];
  const r=advanceMonsters(s,0,4,()=>0);assert.equal(s.monsters.length,0);assert.deepEqual(s.barriers,[2]);assert.equal(r.moves[0].route.length,3);assert.equal(r.moves[0].vanished,true);assert.equal(s.players[0].hand.length,0);
+});
+test('moving monster eats landing monsters, not transit monsters, with no cards or kill count',()=>{
+ const s=game();s.players.forEach(p=>{p.hand=[];p.pieces=[-1,-1,-1,-1];});
+ s.monsters=[{owner:0,cell:0,kills:1},{owner:1,cell:1,kills:0},{owner:2,cell:3,kills:1},{owner:3,cell:3,kills:0}];
+ const r=advanceMonsters(s,0,3,()=>0);
+ assert.deepEqual(s.monsters.map(m=>m.owner),[0,1]);assert.equal(s.monsters[0].kills,1);assert.equal(r.moves[0].vanished,false);
+ assert.ok(s.players.every(p=>p.hand.length===0&&p.stats.captures===0));
+});
+test('monster landing on shielded plane consumes shield and shares the cell',()=>{
+ const s=game();s.players[0].hand=[];s.players[0].pieces=[8,-1,-1,-1];s.players[0].shields[0]=true;
+ s.monsters=[{owner:1,cell:4,kills:0}];advanceMonsters(s,1,3,()=>0);
+ assert.equal(s.monsters[0].cell,7);assert.equal(s.monsters[0].kills,0);assert.equal(s.players[0].pieces[0],8);
+ assert.equal(s.players[0].shields[0],false);assert.equal(s.players[1].hand.length,0);
+});
+test('shield stops forward flight and retreat at monster; unreached wall remains',()=>{
+ for(const [kind,from,value,landing] of [['dice',17,1,18],['retreat',34,4,30]]){
+  const s=game(),p=s.players[0];p.hand=[kind];p.pieces=[from,-1,-1,-1];p.shields[0]=true;
+  s.monsters=[{owner:1,cell:globalIndex(p,landing),kills:0}];s.barriers=[globalIndex(p,kind==='dice'?30:18)];
+  const r=useCard(s,0,kind==='dice'?{piece:0,value}:{target:0,piece:0},()=>0);
+  assert.equal(p.pieces[0],landing);assert.equal(r.movement.route.at(-1),landing);assert.equal(r.movement.flight,false);
+  assert.equal(s.barriers.length,1);assert.equal(s.monsters[0].kills,0);
+ }
+});
+test('own monster stays with shielded moving plane for this action',()=>{
+ const s=game(),p=s.players[0];p.pieces=[1,-1,-1,-1];p.shields[0]=true;s.monsters=[{owner:0,cell:1,kills:0}];
+ roll(s,1);const r=move(s,0,()=>0);
+ assert.equal(p.pieces[0],2);assert.equal(s.monsters[0].cell,1);assert.deepEqual(r.monsterMoves,[]);
 });

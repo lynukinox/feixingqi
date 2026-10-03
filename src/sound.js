@@ -32,14 +32,14 @@ export const sounds={
   victory(){notes([523,659,784,1047,784,1047],.14);},
   effects(effects,duration=0){
     const card=effects.find(e=>e.kind==='card-play')?.card;
-    const palettes={sacrifice:[180,270,360],dice:[440,660,880],barrier:[150,110],missile:[180,350,700],shield:[660,880,1320],disrupt:[620,430,280],recycle:[784,659,523,659],double:[330,440,660,880],triple:[220,440,880],retreat:[740,587,440,330],cruise:[392,523,784,1047],steal:[880,660,990]};
+    const palettes={bomb:[220,440,220],sacrifice:[180,270,360],dice:[440,660,880],barrier:[150,110],missile:[180,350,700],shield:[660,880,1320],disrupt:[620,430,280],recycle:[784,659,523,659],double:[330,440,660,880],triple:[220,440,880],retreat:[740,587,440,330],cruise:[392,523,784,1047],steal:[880,660,990]};
     if(card)notes(palettes[card]||[440,660],.08,['barrier','missile','disrupt'].includes(card)?'triangle':'sine');
     const delay=duration/1000;
-    if(effects.some(e=>e.kind==='capture'||e.kind==='crash'||e.kind==='missile'&&!e.blocked)){
+    if(effects.some(e=>e.kind==='bomb-explode'||e.kind==='capture'||e.kind==='crash'||e.kind==='missile'&&!e.blocked)){
       const hit=card==='missile'?.5:delay;
       tone(150,.24,hit,'triangle',35,.24);tone(760,.09,hit,'triangle',160,.1);
     }
-    if(effects.some(e=>e.kind==='blocked'||e.kind==='missile'&&e.blocked))notes([1200,800],.07,'sine',card==='missile'?.5:delay);
+    if(effects.some(e=>e.kind==='bomb-explode'&&e.blocked||e.kind==='blocked'||e.kind==='missile'&&e.blocked))notes([1200,800],.07,'sine',card==='missile'?.5:delay);
   }
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});

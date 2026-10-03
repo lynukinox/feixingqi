@@ -1,6 +1,7 @@
+import {mountCardPool} from './card-pool-ui.js';
 import {io} from 'socket.io-client';
 import QRCode from 'qrcode';
-import {teamName} from './engine.js';
+import {teamName,CARDS,CARD_KEYS} from './engine.js';
 import {mountSignals} from './signal-ui.js';
 
 export const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -43,7 +44,8 @@ export function mountOnline({apply,reset,refresh}) {
   }
   $('.header-right').insertAdjacentHTML('afterbegin','<button id="online-open" class="online-open">好友联机 ↗</button>');
   $('.control-panel').insertAdjacentHTML('beforebegin','<section id="room-card" class="room-card" hidden></section>');
-  document.body.insertAdjacentHTML('beforeend',`<dialog id="online-dialog"><button class="close" aria-label="关闭">×</button><div class="eyebrow">FLY TOGETHER, ANYWHERE</div><h2>和好友一起飞</h2><p>各用自己的手机，加入同一个房间。</p><label for="online-name">你的昵称</label><input id="online-name" maxlength="12" autocomplete="nickname" placeholder="输入昵称"/><label for="online-rules">新房间玩法</label><select id="online-rules"><option value="classic">经典模式</option><option value="skills">技能模式 · 自由对战</option><option value="skills2v2">技能模式 · 2v2 组队</option></select><button id="room-create" class="primary-button">创建好友房间</button><div class="online-or">或加入好友的房间</div><label for="room-code">6 位房间号</label><div class="join-row"><input id="room-code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="例如 A2B3C4"/><button id="room-join" class="primary-button">加入</button></div><p id="online-error" class="online-error" role="status"></p><p class="modal-note">2–4 人实时对战。刷新会自动重连；每次操作限时 30 秒；掉线后等待 15 秒重连，再由电脑接管。</p></dialog><div id="online-toast" role="status" hidden></div>`);
+  document.body.insertAdjacentHTML('beforeend',`<dialog id="online-dialog"><button class="close" aria-label="关闭">×</button><div class="eyebrow">FLY TOGETHER, ANYWHERE</div><h2>和好友一起飞</h2><p>各用自己的手机，加入同一个房间。</p><label for="online-name">你的昵称</label><input id="online-name" maxlength="12" autocomplete="nickname" placeholder="输入昵称"/><label for="online-rules">新房间玩法</label><select id="online-rules"><option value="classic">经典模式</option><option value="skills">技能模式 · 自由对战</option><option value="skills2v2">技能模式 · 2v2 组队</option></select><label for="online-goal">对局节奏</label><select id="online-goal"><option value="4">标准局 · 4 架归航获胜</option><option value="3">快速局 · 3 架归航获胜</option></select><button id="room-create" class="primary-button">创建好友房间</button><div class="online-or">或加入好友的房间</div><label for="room-code">6 位房间号</label><div class="join-row"><input id="room-code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="例如 A2B3C4"/><button id="room-join" class="primary-button">加入</button></div><p id="online-error" class="online-error" role="status"></p><p class="modal-note">2–4 人实时对战。刷新会自动重连；每次操作限时 30 秒；掉线后等待 15 秒重连，再由电脑接管。</p></dialog><div id="online-toast" role="status" hidden></div>`);
+  const onlinePool=mountCardPool($('#online-rules'),$('#room-create'),'online-card-pool');
   const roomDialog=document.createElement('dialog');roomDialog.id='room-lobby-dialog';
   roomDialog.innerHTML='<button class="close" aria-label="关闭房间">×</button><div class="eyebrow">FRIENDS LOBBY</div><h2>好友房间</h2>';
   document.body.append(roomDialog);
@@ -102,10 +104,10 @@ export function mountOnline({apply,reset,refresh}) {
     if(!room){roomMarkupKey=null;if(roomDialog.open)roomDialog.close();return;}
     if(roomDialog.open&&room.state&&room.state.phase!=='won'&&room.state.matchId!==roomDialogMatch)roomDialog.close();
     const host=room.host===memberId,waiting=!room.state,won=room.state?.phase==='won';
-    const key=JSON.stringify([room.code,room.rules,room.teamMode,room.members,room.swap,host,waiting,won,pending,connected]);
+    const key=JSON.stringify([room.code,room.rules,room.cardPool,room.finishGoal,room.teamMode,room.members,room.swap,host,waiting,won,pending,connected]);
     if(key===roomMarkupKey){tick();return;}
     roomMarkupKey=key;
-    card.innerHTML=`<div class="players-title"><h3>${room.teamMode?'技能 2v2':room.rules==='skills'?'技能':'经典'}房间 <b>${room.code}</b></h3><span class="net-status">${connected?'● 已连接':'○ 重连中'}</span></div><div class="room-members">${room.members.map(m=>`<div><i style="background:${['#e7473f','#f4c534','#3289dc','#22a361'][m.color]}"></i><span>${escapeHTML(m.name)}${m.id===memberId?'（你）':''}</span><small>${room.teamMode?teamName(m.color)+' · ':''}${m.id===room.host?'房主 · ':''}${m.bot?'电脑接管':m.connected?'在线':'离线'}</small></div>`).join('')}</div><p class="room-hint">${waiting?(room.teamMode?'需要四人：第 1、3 位红蓝队，第 2、4 位黄绿队；对角组队，逐人行动。':'把链接或房间号发给好友，至少 2 人即可开始。'):won?(host?'成员都在原房间，点击「再开一局」继续。':'已回到房间，等待房主开始下一局。'):'离开后电脑代管；同一浏览器输入原房间号可接回，关闭页面后重新打开也可恢复。'}</p><div id="turn-clock"></div><div class="room-buttons"><button id="room-invite">邀请好友</button>${host&&(waiting||won)?`<button id="room-start" ${pending||!connected||room.members.length<(room.teamMode?4:2)||room.members.some(m=>!m.bot&&!m.connected)?'disabled':''}>${won?'再开一局':'开始对局'}</button>`:''}<button id="room-leave">离开</button></div><div id="invite-details" hidden><input id="invite-link" readonly aria-label="好友邀请链接"/><canvas id="invite-qr" aria-label="扫码加入房间"></canvas><button id="copy-invite">复制邀请链接</button></div>`;
+    card.innerHTML=`<div class="players-title"><h3>${room.teamMode?'技能 2v2':room.rules==='skills'?'技能':'经典'}房间 · ${room.finishGoal===3?'快速局 · 3 架获胜':'标准局 · 4 架获胜'} <b>${room.code}</b></h3><span class="net-status">${connected?'● 已连接':'○ 重连中'}</span></div><div class="room-members">${room.members.map(m=>`<div><i style="background:${['#e7473f','#f4c534','#3289dc','#22a361'][m.color]}"></i><span>${escapeHTML(m.name)}${m.id===memberId?'（你）':''}</span><small>${room.teamMode?teamName(m.color)+' · ':''}${m.id===room.host?'房主 · ':''}${m.bot?'电脑接管':m.connected?'在线':'离线'}</small></div>`).join('')}</div><p class="room-hint">${waiting?(room.teamMode?'需要四人：第 1、3 位红蓝队，第 2、4 位黄绿队；对角组队，逐人行动。':'把链接或房间号发给好友，至少 2 人即可开始。'):won?(host?'成员都在原房间，点击「再开一局」继续。':'已回到房间，等待房主开始下一局。'):'离开后电脑代管；同一浏览器输入原房间号可接回，关闭页面后重新打开也可恢复。'}</p><div class="room-card-pool">${room.rules==='skills'?`本局卡池 · ${(room.cardPool||CARD_KEYS).length} 种：${(room.cardPool||CARD_KEYS).map(kind=>CARDS[kind]?.name||'').join('、')}`:''}</div><div id="turn-clock"></div><div class="room-buttons"><button id="room-invite">邀请好友</button>${host&&(waiting||won)?`<button id="room-start" ${pending||!connected||room.members.length<(room.teamMode?4:2)||room.members.some(m=>!m.bot&&!m.connected)?'disabled':''}>${won?'再开一局':'开始对局'}</button>`:''}<button id="room-leave">离开</button></div><div id="invite-details" hidden><input id="invite-link" readonly aria-label="好友邀请链接"/><canvas id="invite-qr" aria-label="扫码加入房间"></canvas><button id="copy-invite">复制邀请链接</button></div>`;
     $('#room-start')?.addEventListener('click',()=>command('start'));
     if(room.teamMode&&(waiting||won)){
       const swapPanel=document.createElement('div');swapPanel.className='room-swap';swapPanel.id='room-swap';
@@ -153,11 +155,12 @@ export function mountOnline({apply,reset,refresh}) {
     try{await response;return true;}catch(e){message(e.message);return false;}finally{pending=false;pendingAction='';actionHint.hidden=true;document.querySelector('#board').classList.remove('action-pending');draw();refresh();}
   }
   async function enter(event){
+    if(event==='create'&&!onlinePool.valid())return;
     if(pending)return;connect();pending=true;draw();$('#online-error').textContent='正在连接…';
     try{
       if(!socket.connected)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{socket.off('connect',onConnect);reject(Error('无法连接游戏服务，请稍后重试'));},8500);function onConnect(){clearTimeout(timer);resolve();}socket.once('connect',onConnect);});
       const name=$('#online-name').value.trim(),code=$('#room-code').value.trim().toUpperCase();
-      const result=await request(event,{name,code,token:event==='join'?credential(code)?.token:undefined,rules:$('#online-rules').value});memberId=result.memberId;remember({code:result.room.code,token:result.token,name});
+      const result=await request(event,{name,code,token:event==='join'?credential(code)?.token:undefined,rules:$('#online-rules').value,finishGoal:Number($('#online-goal').value),cardPool:onlinePool.read()});memberId=result.memberId;remember({code:result.room.code,token:result.token,name});
       document.querySelectorAll('dialog[open]').forEach(d=>d.close());update(result.room);message('已进入房间，邀请好友一起玩吧');
     }catch(e){message(e.message);}finally{pending=false;draw();refresh();}
   }
@@ -170,7 +173,7 @@ export function mountOnline({apply,reset,refresh}) {
     if(!room)return;
     $('#new-game').disabled=true;$('#new-game').textContent='联网对局中 · 离开房间后可单机';
     $('.local-badge').textContent=connected?'● 好友联机':'○ 正在重连';
-    $('#mode-label').textContent=`${room.teamMode?'技能 2v2':room.rules==='skills'?'技能':'经典'} · 联网 ${room.code}`;
+    $('#mode-label').textContent=`${room.teamMode?'技能 2v2':room.rules==='skills'?'技能':'经典'} · ${room.finishGoal===3?'快速局 · 3 架获胜':'标准局'} · 联网 ${room.code}`;
     if(!room.state){$('#roll').disabled=true;$('#roll').textContent='等待房主开始';$('#active-name').textContent='等待好友加入';$('#status').textContent=`房间号 ${room.code} · ${room.members.length}/4 人`;$('#piece-actions').innerHTML='';}
     else if(!connected){$('#roll').disabled=true;$('#roll').textContent='重连中…';$('#status').textContent='网络暂时中断，正在恢复对局';}
     else if(!api.canPlay()&&room.state.phase!=='won'){$('#roll').disabled=true;const bot=room.members[room.state.current]?.bot;$('#roll').textContent=pending?'同步中…':bot?'电脑正在行动…':'等待好友行动';$('#status').textContent=pending?({roll:'正在掷骰…',move:'飞机准备出发…',card:'正在使用技能卡…',discard:'正在换牌…'}[pendingAction]||'正在同步操作…'):bot?'电脑已接管离开的玩家，正在思考':'轮到好友操作，请稍候';}

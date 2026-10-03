@@ -24,3 +24,10 @@
 @keyframes settlement-enter{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
 @media(max-width:400px){#win-dialog{padding:22px 16px}#win-dialog .win-art{width:90px;height:90px;margin-bottom:15px}#win-dialog .win-art svg{width:80px;height:74px}#win-dialog #match-results th,#win-dialog #match-results td{padding-top:10px;padding-bottom:10px}}
 @media(prefers-reduced-motion:reduce){#win-dialog[open]{animation:none}}
+.result-overview{display:flex;flex-wrap:wrap;gap:6px 14px;padding:14px 12px;background:#fff6de;font-size:12px;color:#76613f;text-align:left}
+.result-overview strong{flex-basis:100%;color:#61542f}
+.result-skill-stats{padding:12px;text-align:left}
+.result-skill-stats h4{font-size:12px;margin:0 0 5px;color:#52654c}
+.result-skill-stats p{font-size:10px;line-height:1.5;color:#7c856c;margin:0 0 9px}
+.result-skill-stats>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.result-skill-stats>div>span{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:#f3f5ed;border-radius:7px;font-size:11px;color:#65735d}

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { planeSvg } from './plane-model.js';
 import {animateRoute,routeDuration} from './motion.js';
 import {sounds} from './sound.js';
-import { COLORS, FINISH, position, rotatePoint, legalPieces, RING } from './engine.js';
+import { COLORS, FINISH, finishGoal, position, rotatePoint, legalPieces, RING } from './engine.js';
 
 const SIZE=950;
 const xy=([x,y])=>({x,y});
@@ -10,7 +10,7 @@ const color=id=>Phaser.Display.Color.HexStringToColor(COLORS[id]).color;
 
 export class Board extends Phaser.Scene {
   constructor(onPiece) {super('board');this.onPiece=onPiece;this.ready=false;this.tokens=[];this.skillMarkers=[];}
-  preload() {this.load.svg('traditional-board','/board.svg',{width:1425,height:1425});}
+  preload() {this.load.svg('traditional-board','/board.svg',{width:1425,height:1425});this.load.image('mahoraga','/assets/mahoraga-v1.png');}
   create() {
     let loaded=0;
     const onLoad=key=>{
@@ -53,15 +53,34 @@ export class Board extends Phaser.Scene {
       }
     }
     this.label(475,25,'飞 行 棋',19,'#637462');
-    this.label(475,925,'顺时针飞行  ·  四架归航获胜',13,'#7b8978');
+    this.goalLabel=this.label(475,925,'顺时针飞行  ·  四架归航获胜',13,'#7b8978');
   }
   sync(state,controllableId=null) {
     this.pending=state;this.controllableId=controllableId;if(!this.ready)return;
+    this.goalLabel.setText(`顺时针飞行  ·  ${finishGoal(state)===3?'快速局 · 三':'四'}架归航获胜`);
     const legal=legalPieces(state),current=state.players[state.current];
     const activePlayer=!current.ai&&(controllableId===null||current.id===controllableId)&&legal.length?current.id:null;
-    const visualKey=JSON.stringify([state.rules,state.barriers,state.monsters,state.players.map(p=>[p.id,p.pieces,p.shields,p.cruise]),state.phase==='won'?state.winningPiece:null,activePlayer,activePlayer===null?[]:legal]);
+    const visualKey=JSON.stringify([state.rules,state.barriers,state.monsters,state.bombs,state.players.map(p=>[p.id,p.pieces,p.shields,p.cruise]),state.phase==='won'?state.winningPiece:null,activePlayer,activePlayer===null?[]:legal]);
     if(this.visualKey===visualKey)return;
     this.visualKey=visualKey;
+    const bombKey=JSON.stringify(state.bombs||[]);
+    if(this.bombKey!==bombKey){
+      this.bombKey=bombKey;this.bombMarkers?.forEach(m=>m.destroy());this.bombMarkers=[];
+      const groups=new Map();
+      for(const bomb of state.bombs||[]){const key=`${bomb.cell}:${bomb.owner}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(bomb);}
+      const stacks=new Map();
+      for(const group of groups.values()){
+        const bomb=group[0],[x,y]=RING[bomb.cell],slot=stacks.get(bomb.cell)||0;stacks.set(bomb.cell,slot+1);
+        const marker=this.add.container(x+23+(slot%2)*27,y-23+Math.floor(slot/2)*27).setDepth(27),g=this.add.graphics();
+        g.fillStyle(0x362c27,.2).fillEllipse(0,9,29,10);
+        g.fillStyle(0x61554d).fillCircle(0,0,13);g.lineStyle(2,color(bomb.owner)).strokeCircle(0,0,13);
+        g.lineStyle(3,0xcd9a5c).lineBetween(2,-11,7,-17);g.fillStyle(0xffc35c).fillCircle(8,-18,3);
+        const remaining=Math.min(...group.map(b=>b.remaining));
+        const counter=this.label(0,1,String(remaining),15,'#fff4df');marker.add([g,counter]);
+        if(group.length>1)marker.add(this.label(12,15,`×${group.length}`,10,'#fff').setBackgroundColor(COLORS[bomb.owner]));
+        marker.setData({bombs:group,remaining});this.bombMarkers.push(marker);
+      }
+    }
     this.monsterTokens??=new Map();
     const monsters=state.monsters||[];
     for(const [owner,token] of this.monsterTokens)if(!monsters.some(m=>m.owner===owner)){token.destroy();this.monsterTokens.delete(owner);}
@@ -133,7 +152,10 @@ export class Board extends Phaser.Scene {
   }
   playEffects(effects=[]){
     if(!this.ready||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const explosions=effects.filter(e=>e.kind==='bomb-explode');
+    if(explosions.length)this.bombExplosion(explosions);
     for(const e of effects){
+      if(e.kind==='bomb-explode')continue;
       if(e.kind==='monster-move'){void this.animateMonsters([e]);continue;}
       if(e.kind==='capture')continue;
       if(!e.at)continue;
@@ -150,22 +172,32 @@ export class Board extends Phaser.Scene {
       }else if(e.kind==='missile'||e.kind==='recycle'){
         const [sx,sy]=e.from,projectile=this.label(sx,sy,e.kind==='missile'?'➤':'✈',38,e.kind==='missile'?'#dd673d':'#6384a5').setDepth(65);
         projectile.setRotation(Math.atan2(y-sy,x-sx));
-        this.tweens.add({targets:projectile,x,y,duration:500,ease:'Sine.easeIn',onComplete:()=>{projectile.destroy();burst(e.kind==='recycle'?'他就堵了 +2':e.blocked?'护盾抵挡':'命中！',e.blocked?'#368fa9':'#d96a38');}});
-      }else burst(({summon:'怪兽登场！','skip-turn':'跳过回合 · 抽 2 张',resupply:'补充 1 张卡',blocked:'护盾破裂',shield:'护盾已展开',cruise:'双倍巡航 ×2',barrier:'城墙',crash:'撞毁！',double:'一起起飞'})[e.kind]||'技能生效',e.kind==='blocked'||e.kind==='shield'||e.kind==='cruise'?'#368fa9':'#d58a38');
+        this.tweens.add({targets:projectile,x,y,duration:500,ease:'Sine.easeIn',onComplete:()=>{projectile.destroy();burst(e.kind==='recycle'?'他就堵了 +2':e.wall?'城墙已摧毁':e.blocked?'护盾抵挡':'命中！',e.blocked?'#368fa9':'#d96a38');}});
+      }else burst(({'bomb-place':'炸弹已布置 · 3 回合',summon:'怪兽登场！','skip-turn':'跳过回合 · 抽 2 张',resupply:'补充 1 张卡',blocked:'护盾破裂',shield:'护盾已展开',cruise:'双倍巡航 ×2',barrier:'城墙',crash:'撞毁！',double:'一起起飞'})[e.kind]||'技能生效',e.kind==='blocked'||e.kind==='shield'||e.kind==='cruise'?'#368fa9':'#d58a38');
     }
+  }
+  bombExplosion(explosions){
+    // Merge overlapping ranges into one animation, even when several bombs detonate together.
+    const cells=new Map(explosions.flatMap(e=>e.cells).map(at=>[at.join(':'),at])),objects=[];
+    for(const [x,y] of cells.values())objects.push(this.add.circle(x,y,18,0xef9c43,.28).setStrokeStyle(2,0xe17a3c,.8).setDepth(55));
+    const centers=new Map(explosions.map(e=>[e.at.join(':'),e.at]));
+    for(const [x,y] of centers.values())objects.push(this.add.circle(x,y,27,0xffc65c,.5).setStrokeStyle(4,0xd5703d).setDepth(60));
+    for(const target of explosions.flatMap(e=>e.targets).filter(t=>t.blocked))objects.push(this.add.circle(...target.at,32,0x68daf2,.2).setStrokeStyle(3,0x68daf2).setDepth(61));
+    const [x,y]=explosions[0].at;
+    const label=this.label(x,y-40,explosions.length>1?`${explosions.length} 枚炸弹引爆！`:'定时炸弹引爆！',22,'#b56232').setDepth(62).setBackgroundColor('#fffffff0');
+    this.tweens.add({targets:objects,scale:1.35,alpha:0,duration:750,onComplete:()=>objects.forEach(o=>o.destroy())});
+    this.tweens.add({targets:label,y:y-75,alpha:0,duration:1000,onComplete:()=>label.destroy()});
   }
   monsterToken(owner){
     const token=this.add.container(0,0).setDepth(26),g=this.add.graphics();
-    g.fillStyle(0x294641,.25).fillEllipse(0,18,52,12);
-    g.fillStyle(0x667853).fillRoundedRect(-23,-23,46,44,14);
-    g.lineStyle(3,color(owner)).strokeRoundedRect(-23,-23,46,44,14);
-    g.fillStyle(0xd4c191).fillTriangle(-20,-14,-26,-34,-9,-23).fillTriangle(20,-14,26,-34,9,-23);
-    g.fillStyle(0xfff6d8).fillCircle(-9,-8,7).fillCircle(9,-8,7);
-    g.fillStyle(0x243b32).fillCircle(-8,-8,3).fillCircle(8,-8,3);
-    g.fillStyle(0x283e31).fillRoundedRect(-12,3,24,10,4);
-    g.fillStyle(0xfff6d8).fillTriangle(-8,3,-3,3,-5,9).fillTriangle(3,3,8,3,5,9);
-    const counter=this.label(0,29,'0/2',12,'#fff').setBackgroundColor(COLORS[owner]);token.add([g,counter]);token.setData('counter',counter);return token;
+    g.fillStyle(0x294641,.18).fillEllipse(0,19,43,12);
+    g.fillStyle(0xfffaf0,.92).fillEllipse(0,15,42,17);
+    g.lineStyle(3,color(owner),.95).strokeEllipse(0,15,42,17);
+    const figure=this.add.image(0,-9,'mahoraga').setDisplaySize(74,74);
+    const counter=this.label(0,29,'0/2',12,'#fff').setBackgroundColor(COLORS[owner]);
+    token.add([g,figure,counter]);token.setData('counter',counter);return token;
   }
+
   async animateMonsters(moves=[]){
     if(!this.ready)return;
     await Promise.all(moves.map(async movement=>{

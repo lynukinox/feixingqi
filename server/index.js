@@ -6,7 +6,7 @@ import {randomBytes,randomInt} from 'node:crypto';
 import {Server} from 'socket.io';
 import {loadRooms,saveRooms} from './room-store.js';
 import {SIGNALS} from '../src/signals.js';
-import {createState,roll,move,advanceMonsters,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,COLORS} from '../src/engine.js';
+import {normalizeCardPool,createState,roll,move,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,COLORS} from '../src/engine.js';
 
 export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
   const rooms=new Map(loadRooms(storagePath,roomTtlMs).map(r=>[r.code,r])),root=resolve(fileURLToPath(new URL('../dist',import.meta.url)));
@@ -51,8 +51,15 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
   function snapshot(r,memberId){
     if(r.swap&&(!r.teamMode||r.state&&r.state.phase!=='won'||[r.swap.from,r.swap.to].some(id=>!r.members.some(m=>m.id===id&&m.socketId&&!m.bot))))r.swap=null;
     const state=r.state?structuredClone(r.state):null;
-    if(state)state.players.forEach((p,i)=>{if(r.members[i].id!==memberId){p.hand=p.hand.map(()=>null);p.pendingCards=(p.pendingCards||[]).map(()=>null);}});
-    return {code:r.code,rules:r.rules,teamMode:!!r.teamMode,swap:r.swap??null,revision:r.revision,host:hostOf(r),status:r.state?'playing':'waiting',members:r.members.map(({id,name,socketId,bot,reconnectUntil},i)=>({id,name,bot:!!bot,connected:!!socketId,reconnectUntil:reconnectUntil??null,color:r.state?.players[i]?.id??i})),state,logs:r.logs,cardLogs:r.cardLogs??r.logs.filter(entry=>entry.kind==='card'||entry.text.includes('使用了「')),deadline:r.deadline,lastDie:r.lastDie,event:r.event};
+    if(state){
+      const viewer=state.players[r.members.findIndex(m=>m.id===memberId)];
+      state.players.forEach((p,i)=>{
+        if(r.members[i].id===memberId)return;
+        if(!viewer||!state.teamMode||p.id%2!==viewer.id%2)p.hand=p.hand.map(()=>null);
+        p.pendingCards=(p.pendingCards||[]).map(()=>null);
+      });
+    }
+    return {code:r.code,rules:r.rules,cardPool:r.cardPool??normalizeCardPool(),finishGoal:r.finishGoal===3?3:4,teamMode:!!r.teamMode,swap:r.swap??null,revision:r.revision,host:hostOf(r),status:r.state?'playing':'waiting',members:r.members.map(({id,name,socketId,bot,reconnectUntil},i)=>({id,name,bot:!!bot,connected:!!socketId,reconnectUntil:reconnectUntil??null,color:r.state?.players[i]?.id??i})),state,logs:r.logs,cardLogs:r.cardLogs??r.logs.filter(entry=>entry.kind==='card'||entry.text.includes('使用了「')),deadline:r.deadline,lastDie:r.lastDie,event:r.event};
   }
   function publish(r,event=null){
     r.revision++;r.event=event;r.updated=Date.now();persist();
@@ -74,7 +81,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(bot&&r.state.phase==='roll'){
         const chosen=chooseAICard(r.state);
         if(chosen){const actor=r.state.players[r.state.current],result=useCard(r.state,chosen.index,chosen.args,cardRandom);
-          if(result){log(r,result.text,actor.id,'card');arm(r);publish(r,{kind:'card',card:result.kind,effects:result.effects});return;}}
+          if(result){log(r,result.text,actor.id,'card');result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));arm(r);publish(r,{kind:'card',card:result.kind,effects:result.effects});return;}}
       }
       if(!bot)log(r,'操作超时，系统代为完成本次行动');
       if(r.state.phase==='roll')doRoll(r);
@@ -85,13 +92,15 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
     const actor=r.state.players[r.state.current],value=rollDie();roll(r.state,value);r.lastDie=value;
     log(r,`${actor.name}掷出了 ${value} 点`,actor.id);
     let monsterResult={moves:[],effects:[]};
-    if(!legalPieces(r.state).length){monsterResult=advanceMonsters(r.state,actor.id,value,cardRandom);log(r,`${actor.name}暂无可移动飞机，交给下一位`,actor.id);endTurn(r.state,cardRandom);}
+    if(!legalPieces(r.state).length){log(r,`${actor.name}暂无可移动飞机，交给下一位`,actor.id);monsterResult.effects.push(...endTurn(r.state,cardRandom));}
+    monsterResult.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
     arm(r);publish(r,{kind:'roll',value,effects:[...monsterResult.moves.map(m=>({kind:'monster-move',...m})),...monsterResult.effects]});
   }
   function doMove(r,piece){
     const actor=r.state.players[r.state.current],result=move(r.state,piece,cardRandom);if(!result)throw Error('请选择可以移动的飞机');
     log(r,`${actor.name}的 ${piece+1} 号飞机${result.from<0?'起飞啦':'完成移动'}${result.flight?'，飞越特别航线':''}${result.captured.length?'，撞回对手飞机':''}${result.shieldStop?'，护盾阻挡，停在目标前一格':result.blocked.length?'，对手护盾抵挡撞击':''}${result.barrierBlocked?'，护盾抵消城墙，停在该格':result.barrier!==undefined?'，碰到城墙，飞机撞毁回机场':''}${result.target===56?'，抵达终点':''}`,actor.id);
-    endTurn(r.state,cardRandom);arm(r);publish(r,{kind:'move',player:actor.id,piece,route:result.route,monsterMoves:result.monsterMoves,effects:result.effects});
+    result.effects.push(...endTurn(r.state,cardRandom));result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
+    arm(r);publish(r,{kind:'move',player:actor.id,piece,route:result.route,monsterMoves:result.monsterMoves,effects:result.effects});
   }
   io.on('connection',socket=>{
     let rateStart=Date.now(),requests=0;
@@ -125,12 +134,14 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       io.to(r.code).emit('signal',{code:r.code,matchId:r.state.matchId,player:r.state.players[index].id,name:m.name,signal});
       return {cooldownMs:5000};
     });
-    handler('create',({name,rules='classic'})=>{
+    handler('create',({name,rules='classic',finishGoal=4,cardPool})=>{
+      if(![3,4].includes(finishGoal))throw Error('请选择标准局或快速局');
       if(!['classic','skills','skills2v2'].includes(rules))throw Error('玩法无效');
       const teamMode=rules==='skills2v2';if(teamMode)rules='skills';
+      const pool=normalizeCardPool(rules==='skills'?cardPool:undefined);
       if(getRoom())throw Error('请先离开当前房间');if(rooms.size>=200)throw Error('房间已满，请稍后重试');
       const m=newMember(name);let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase();}while(rooms.has(code));
-      const r={code,rules,teamMode,members:[m],state:null,revision:0,logs:[],updated:Date.now(),timer:null,deadline:null};rooms.set(code,r);return join(r,m);
+      const r={code,rules,teamMode,finishGoal,cardPool:pool,members:[m],state:null,revision:0,logs:[],updated:Date.now(),timer:null,deadline:null};rooms.set(code,r);return join(r,m);
     });
     handler('join',({code,name,token})=>{
       const r=rooms.get(typeof code==='string'?code.toUpperCase():'');if(!r)throw Error('房间不存在或已过期，请重新创建');
@@ -178,7 +189,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(r.teamMode&&r.members.length!==4)throw Error('2v2 需要四位玩家全部加入');
       if(r.members.length<2||r.members.some(m=>!m.bot&&!m.socketId))throw Error('至少需要 2 人，且所有成员均在线');
       r.swap=null;
-      r.state=createState({mode:'local',count:r.members.length,rules:r.rules,teamMode:r.teamMode,rng:cardRandom});r.state.players.forEach((p,i)=>{p.name=r.members[i].name;p.ai=!!r.members[i].bot;});r.logs=[];r.cardLogs=[];r.lastDie=null;
+      r.state=createState({mode:'local',count:r.members.length,rules:r.rules,teamMode:r.teamMode,finishGoal:r.finishGoal,cardPool:r.cardPool,rng:cardRandom});r.state.players.forEach((p,i)=>{p.name=r.members[i].name;p.ai=!!r.members[i].bot;});r.logs=[];r.cardLogs=[];r.lastDie=null;
       log(r,'所有飞行员已就位，联网对局开始！');arm(r);publish(r,{kind:'start'});return {};
     });
     function authorize(revision,phase){
@@ -199,7 +210,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       const result=useCard(r.state,index,args,cardRandom);
       if(!result)throw Error('此卡当前不可用，请检查目标或等待下次行动');
       if(r.state.phase==='won'||r.state.players[r.state.current]!==actor)arm(r);
-      log(r,result.text,actor.id,'card');publish(r,{kind:'card',card:result.kind,effects:result.effects});return {};
+      log(r,result.text,actor.id,'card');result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));publish(r,{kind:'card',card:result.kind,effects:result.effects});return {};
     });
     handler('roll',({revision})=>{doRoll(authorize(revision,'roll'));return {};});
     handler('move',({revision,piece})=>{const r=authorize(revision,'choose');if(!Number.isInteger(piece))throw Error('飞机编号无效');doMove(r,piece);return {};});

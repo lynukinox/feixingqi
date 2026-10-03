@@ -21,3 +21,10 @@
 .table-hand>strong{font-size:20px;color:#30543d;white-space:nowrap;line-height:1}
 .table-hand small{font-size:10px;font-weight:400;color:#667861}
 @media(max-width:600px){.table-hands{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 12px 4px;gap:6px}.table-hand{padding:8px}}
+.teammate-hand{margin:8px 0 12px;padding:10px 12px;background:#f3f7ed;border:1px solid #dce5d4;border-radius:12px}
+.teammate-hand[hidden]{display:none}
+.teammate-hand .players-title h3{font-size:13px;margin:0}
+.teammate-hand .players-title span{font-size:11px;color:#71826c}
+.teammate-cards{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.teammate-card{font-size:12px;color:#486044;border:1px solid #d5dfca;border-radius:7px;background:#fffdf7;padding:5px 8px;line-height:1.4}
+.teammate-note{font-size:10px;color:#7c8b76;margin:7px 0 0}
