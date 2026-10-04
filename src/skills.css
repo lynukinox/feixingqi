@@ -28,3 +28,5 @@
 .teammate-cards{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .teammate-card{font-size:12px;color:#486044;border:1px solid #d5dfca;border-radius:7px;background:#fffdf7;padding:5px 8px;line-height:1.4}
 .teammate-note{font-size:10px;color:#7c8b76;margin:7px 0 0}
+
+.board-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:0 16px 12px;font-size:10px;line-height:1.6;color:#64817b}.board-legend .legend-shield{color:#348ca3}.board-legend .legend-bomb{color:#b95b3d}

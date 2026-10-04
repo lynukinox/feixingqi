@@ -76,6 +76,7 @@ export class Board extends Phaser.Scene {
         g.fillStyle(0x61554d).fillCircle(0,0,13);g.lineStyle(2,color(bomb.owner)).strokeCircle(0,0,13);
         g.lineStyle(3,0xcd9a5c).lineBetween(2,-11,7,-17);g.fillStyle(0xffc35c).fillCircle(8,-18,3);
         const remaining=Math.min(...group.map(b=>b.remaining));
+        if(remaining===1){g.lineStyle(3,0xf3734c).strokeCircle(0,0,17);marker.add(this.label(19,-14,'!',12,'#fff').setBackgroundColor('#c64d32').setPadding(3,0));}
         const counter=this.label(0,1,String(remaining),15,'#fff4df');marker.add([g,counter]);
         if(group.length>1)marker.add(this.label(12,15,`×${group.length}`,10,'#fff').setBackgroundColor(COLORS[bomb.owner]));
         marker.setData({bombs:group,remaining});this.bombMarkers.push(marker);
@@ -135,8 +136,9 @@ export class Board extends Phaser.Scene {
         disk.lineStyle(1,0xffffff,.35).strokeCircle(0,-1,18);
       }
       if(active)disk.lineStyle(3,color(player.id),.8).strokeCircle(0,0,28);
-      if(player.shields?.[i]&&!arrived)disk.lineStyle(4,0x68daf2).strokeCircle(0,0,32);
+      if(player.shields?.[i]&&!arrived){disk.fillStyle(0x68daf2,.13).fillCircle(0,0,32);disk.lineStyle(4,0x3aa8c0).strokeCircle(0,0,32);disk.lineStyle(1,0xffffff,.85).strokeCircle(0,0,28);}
       c.add(disk);
+      if(player.shields?.[i]&&!arrived)c.add(this.label(23,-23,'◇',17,'#ffffff').setBackgroundColor('#348ca3').setPadding(2,0));
       if(player.cruise?.[i]&&!arrived)c.add(this.add.text(-18,-23,'×2',{fontFamily:'Arial',fontSize:'13px',fontStyle:'bold',color:'#fff',backgroundColor:'#427f87',padding:{x:4,y:2}}).setOrigin(.5));
       if(arrived)c.add(this.add.text(0,0,'✓',{fontSize:'27px',fontStyle:'bold',color:COLORS[player.id]}).setOrigin(.5));
       else {
@@ -154,10 +156,11 @@ export class Board extends Phaser.Scene {
     if(!this.ready||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const explosions=effects.filter(e=>e.kind==='bomb-explode');
     if(explosions.length)this.bombExplosion(explosions);
+    const hitCells=new Set();
     for(const e of effects){
       if(e.kind==='bomb-explode')continue;
       if(e.kind==='monster-move'){void this.animateMonsters([e]);continue;}
-      if(e.kind==='capture')continue;
+      if(e.kind==='capture'){if(e.at&&!hitCells.has(e.at.join(':'))){hitCells.add(e.at.join(':'));this.hitFlash(e.at,e.monster?'怪兽消失':'击毁');}continue;}
       if(!e.at)continue;
       const [x,y]=e.at;
       const burst=(text,color)=>{
@@ -175,6 +178,12 @@ export class Board extends Phaser.Scene {
         this.tweens.add({targets:projectile,x,y,duration:500,ease:'Sine.easeIn',onComplete:()=>{projectile.destroy();burst(e.kind==='recycle'?'他就堵了 +2':e.wall?'城墙已摧毁':e.blocked?'护盾抵挡':'命中！',e.blocked?'#368fa9':'#d96a38');}});
       }else burst(({'bomb-place':'炸弹已布置 · 3 回合',summon:'怪兽登场！','skip-turn':'跳过回合 · 抽 2 张',resupply:'补充 1 张卡',blocked:'护盾破裂',shield:'护盾已展开',cruise:'双倍巡航 ×2',barrier:'城墙',crash:'撞毁！',double:'一起起飞'})[e.kind]||'技能生效',e.kind==='blocked'||e.kind==='shield'||e.kind==='cruise'?'#368fa9':'#d58a38');
     }
+  }
+  hitFlash([x,y],text){
+    const ring=this.add.circle(x,y,15,0xf4b06c,.25).setStrokeStyle(3,0xd66b48).setDepth(60);
+    const label=this.label(x,y-30,text,16,'#a54d36').setBackgroundColor('#fff8eded').setPadding(5,2).setDepth(61);
+    this.tweens.add({targets:ring,scale:2,alpha:0,duration:360,onComplete:()=>ring.destroy()});
+    this.tweens.add({targets:label,y:y-52,alpha:0,duration:650,onComplete:()=>label.destroy()});
   }
   bombExplosion(explosions){
     // Merge overlapping ranges into one animation, even when several bombs detonate together.

@@ -115,7 +115,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
         if(++requests>35)throw Error('操作太频繁，请稍后再试');
         if(!data||typeof data!=='object'||Array.isArray(data))throw Error('请求无效');
         ack({ok:true,...fn(data)});
-      }catch(e){ack({ok:false,error:e.message});}
+      }catch(e){ack({ok:false,error:e.message,...(e.code?{code:e.code}:{})});}
     });}
     function join(r,m,rearm=false){
       if(m.socketId&&m.socketId!==socket.id){const old=io.sockets.sockets.get(m.socketId);if(old){old.data.room=null;old.leave(r.code);old.emit('replaced');}}
@@ -128,6 +128,25 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(typeof name!=='string'||!name.trim()||name.trim().length>12||!/^[-\p{L}\p{N}_ .]+$/u.test(name.trim()))throw Error('昵称请用 1–12 个中英文字、数字或空格');
       return {id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),name:name.trim(),socketId:null};
     }
+    const ideaMember=()=>{const r=getRoom(),m=r?.members.find(m=>m.id===socket.data.member&&m.socketId===socket.id&&!m.bot);if(!m)throw Error('请先加入房间');return {r,m};};
+    const shareIdeas=r=>{r.updated=Date.now();persist();io.to(r.code).emit('ideas',{code:r.code,items:r.ideas||[]});};
+    handler('idea-list',()=>{const {r}=ideaMember();return {code:r.code,items:r.ideas||[]};});
+    handler('idea-submit',({title,effect,requestId})=>{
+      const {r,m}=ideaMember();r.ideas??=[];
+      if(typeof requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(requestId))throw Error('提交标识无效，请重新打开创意箱');
+      const previous=r.ideas.find(i=>i.authorId===m.id&&i.requestId===requestId);if(previous)return {id:previous.id};
+      if(typeof title!=='string'||!title.trim()||title.trim().length>24||typeof effect!=='string'||!effect.trim()||effect.trim().length>500)throw Error('卡名限 1–24 字，效果限 1–500 字');
+      if(r.ideas.length>=50)throw Error('本房间最多保存 50 个创意，请先导出收藏');
+      if(r.ideas.filter(i=>i.authorId===m.id).length>=10)throw Error('每人每个房间最多提交 10 个创意');
+      const idea={id:randomBytes(8).toString('hex'),requestId,authorId:m.id,author:m.name,title:title.trim(),effect:effect.trim(),status:'pending',createdAt:Date.now()};
+      r.ideas.push(idea);shareIdeas(r);return {id:idea.id};
+    });
+    handler('idea-review',({id,status})=>{
+      const {r,m}=ideaMember();if(r.hostId!==m.id)throw Error('只有房主可以审核创意');
+      if(!['pending','accepted','declined'].includes(status))throw Error('审核状态无效');
+      const idea=r.ideas?.find(i=>i.id===id);if(!idea)throw Error('创意不存在');
+      idea.status=status;shareIdeas(r);return {};
+    });
     handler('signal',({signal})=>{
       const r=getRoom(),m=r?.members.find(member=>member.id===socket.data.member&&member.socketId===socket.id&&!member.bot);
       if(!r?.state||!m)throw Error('请先加入对局');
@@ -147,9 +166,10 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       const r={code,rules,teamMode,finishGoal,cardPool:pool,members:[m],state:null,revision:0,logs:[],updated:Date.now(),timer:null,deadline:null};rooms.set(code,r);return join(r,m);
     });
     handler('join',({code,name,token})=>{
-      const r=rooms.get(typeof code==='string'?code.toUpperCase():'');if(!r)throw Error('房间不存在或已过期，请重新创建');
+      const r=rooms.get(typeof code==='string'?code.toUpperCase():'');if(!r)throw Object.assign(Error('房间不存在或已过期，请重新创建'),{code:'ROOM_NOT_FOUND'});
       if(getRoom()&&getRoom()!==r)throw Error('请先离开当前房间');
       const existing=typeof token==='string'?r.members.find(m=>m.token===token):null;
+      if(typeof token==='string'&&!existing)throw Object.assign(Error('原席位已失效，请重新加入房间'),{code:'SEAT_NOT_FOUND'});
       if(existing){
         const wasBot=!!existing.bot;
         if(wasBot){existing.bot=false;const i=r.members.indexOf(existing);if(r.state)r.state.players[i].ai=false;log(r,`${existing.name}已重连，接回电脑代管的席位`,r.state?.players[i].id);}

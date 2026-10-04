@@ -53,6 +53,7 @@ const localPool=mountCardPool(setupRules,$('#setup-form .modal-note'),'local-car
 setupRules.addEventListener('change',()=>{const team=setupRules.value==='skills2v2';$('#count').disabled=team;if(team)$('#count').value='4';});
 const skills=mountSkills({getState:()=>state,getOnline:()=>online,isBusy:()=>busy,play:playCard,discard:discardSelected});
 const feedback=mountFeedback();
+const boardLegend=document.createElement('div');boardLegend.className='board-legend';boardLegend.hidden=true;boardLegend.innerHTML='<span class="legend-shield">◇ 护盾 · 抵挡一次</span><span>×2 双倍巡航</span><span class="legend-bomb">! 炸弹 · 下次自己的完整回合结束引爆</span>';$('.board-footer').after(boardLegend);
 mountHistory();
 let lastRoomRevision=null,lastRoomCode=null;
 let roomQueue=Promise.resolve(),networkVisual=false,networkEpoch=0;
@@ -84,6 +85,7 @@ function render() {
   $('#roll').innerHTML=state.phase==='won'?'航程圆满结束':busy?'飞行中…':player.ai?'等待电脑行动…':state.phase==='choose'?'请先选择飞机':'掷骰子 <span>↗</span>';
   $('#turn').textContent=String(state.turn).padStart(2,'0');
   $('#player-count').textContent=`${state.players.length} PLAYERS`;
+  boardLegend.hidden=state.rules!=='skills'||!!(online?.room&&!online.room.state);
   const hands=$('#table-hands');hands.hidden=state.rules!=='skills'||!!(online?.room&&!online.room.state);
   setMarkup(hands,hands.hidden?'':state.players.map(p=>`<div data-seat="${p.id}" class="table-hand ${p.id===player.id?'active':''}" style="--seat-color:${COLORS[p.id]}"><i></i><span title="${escapeHTML(p.name)}">${escapeHTML(p.name)}${p.ai?' · AI':''}</span><strong aria-label="手牌 ${p.hand.length} 张">${p.hand.length}<small> 张卡</small></strong></div>`).join(''),true);
 

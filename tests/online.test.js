@@ -261,3 +261,10 @@ test('rematch ready belongs to finished match, cancels on disconnect and resets 
  await call(back,'ready',{matchId,ready:true});await call(a,'start',{revision:r.revision});assert.ok(r.members.every(m=>!m.readyMatch));
  assert.equal((await call(back,'ready',{matchId,ready:true})).ok,false);
 });
+
+test('invalid saved seat never creates a duplicate member and missing rooms expose stable errors',async t=>{
+ const {server,client}=await fixture(t),a=await client(),b=await client();const made=await call(a,'create',{name:'甲'}),r=server.rooms.get(made.room.code);
+ const bad=await call(b,'join',{code:r.code,name:'甲',token:'expired-token'});assert.equal(bad.ok,false);assert.equal(bad.code,'SEAT_NOT_FOUND');assert.equal(r.members.length,1);
+ const missing=await call(b,'join',{code:'NOTHERE',token:'expired-token'});assert.equal(missing.code,'ROOM_NOT_FOUND');
+ assert.equal((await call(b,'join',{code:r.code,name:'乙'})).ok,true);assert.equal(r.members.length,2);
+});
