@@ -10,3 +10,5 @@
 .table-hand .seat-connection[data-state=offline],.table-hand .seat-connection[data-state=unknown]{color:#a18048}
 .table-hand .seat-connection[data-state=bot]{color:#587d9c}
 #action-hint{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:85;pointer-events:none;max-width:90%;white-space:nowrap;padding:9px 14px;border-radius:20px;background:#f9fff4ed;border:1px solid #c4d7bd;color:#3e694d;box-shadow:0 3px 12px #23483318;font-size:12px}#action-hint::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#68967a;margin-right:7px}button{touch-action:manipulation}.skill-card:active:not(:disabled){filter:brightness(.94)}
+
+.rematch-ready{margin:14px 0;padding:14px;background:#f0f5e8;border:1px solid #dce6ce;border-radius:12px;font-size:12px}.rematch-ready p{line-height:1.8;overflow-wrap:anywhere}.rematch-ready small{display:block;color:#75866a;line-height:1.6}.rematch-ready button{margin-top:10px;padding:9px 15px;background:#376b50;color:white;border:0;border-radius:9px}

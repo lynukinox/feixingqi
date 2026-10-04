@@ -5,7 +5,7 @@ export function mountFeedback(){
   const notices=document.createElement('div');notices.id='card-notices';notices.setAttribute('role','status');
   document.querySelector('#skills-panel').before(notices);
   const results=document.createElement('div');results.id='match-results';document.querySelector('#win-description').after(results);
-  let lastSeq=0,lastRound=1,timer;
+  let lastSeq=0,lastRound=1,timer,resultMatch=null;
   function render(state){
     if((state.noticeSeq||0)<lastSeq||state.round<lastRound){lastSeq=0;notices.replaceChildren();}
     lastRound=state.round;
@@ -16,7 +16,8 @@ export function mountFeedback(){
         return `<div style="--notice-color:${COLORS[n.player]}"><b>${escapeHTML(p?.name||'玩家')}</b> ${escapeHTML(n.reason)}${n.added?` +${n.added}`:''}${n.pending?` · ${n.pending} 张待选择弃牌`:''}${n.missed?` · 手牌已满${n.added?'，其余不补发':''}`:''}</div>`;
       }).join('');clearTimeout(timer);timer=setTimeout(()=>notices.replaceChildren(),6500);
     }
-    if(state.phase==='won'){
+    if(state.phase==='won'&&resultMatch!==state.matchId){
+      resultMatch=state.matchId;
       const summary=matchSummary(state),seconds=summary.durationMs===null?null:Math.floor(summary.durationMs/1000);
       const timing=seconds===null?'未记录':`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
       const totals=Object.entries(summary.skillKills).map(([kind,count])=>`<span>${CARDS[kind].name}<b>${count}</b></span>`).join('');
@@ -26,7 +27,7 @@ export function mountFeedback(){
       if(results.innerHTML!==markup)results.innerHTML=markup;
     }
   }
-  function reset(){lastSeq=0;lastRound=1;clearTimeout(timer);notices.replaceChildren();results.replaceChildren();}
+  function reset(){resultMatch=null;lastSeq=0;lastRound=1;clearTimeout(timer);notices.replaceChildren();results.replaceChildren();}
   function steal(effect){
     const start=document.querySelector(`[data-seat="${effect.fromPlayer}"]`),panel=document.querySelector('#skills-panel');
     const end=panel?.dataset.owner===String(effect.toPlayer)?panel.querySelector('.skill-hand'):document.querySelector(`[data-seat="${effect.toPlayer}"]`);

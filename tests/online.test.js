@@ -227,3 +227,37 @@ test('returning owner reclaims bot seat without changing board or allowing token
  assert.equal(r.state.players[0].pieces[0],20);assert.ok(r.deadline-Date.now()>50000);
  assert.equal((await call(a,'roll',{revision:r.revision})).ok,true);
 });
+
+
+test('host transfer validates ownership and survives disconnect grace and rematch',async t=>{
+ const {server,client}=await fixture(t,{disconnectGraceMs:120,turnMs:600000,botDelayMs:600000});const a=await client(),b=await client();
+ const made=await call(a,'create',{name:'甲'}),r=server.rooms.get(made.room.code);const joined=await call(b,'join',{name:'乙',code:r.code});
+ assert.equal((await call(b,'transfer-host',{revision:r.revision,target:joined.memberId})).ok,false);
+ assert.equal((await call(a,'transfer-host',{revision:r.revision,target:'unknown'})).ok,false);
+ assert.equal((await call(a,'transfer-host',{revision:r.revision,target:joined.memberId})).ok,true);assert.equal(r.hostId,joined.memberId);
+ assert.equal((await call(a,'start',{revision:r.revision})).ok,false);assert.equal((await call(b,'start',{revision:r.revision})).ok,true);
+ b.disconnect();await wait(35);assert.equal(r.hostId,joined.memberId);
+ const restored=await client();await call(restored,'join',{code:r.code,token:joined.token});await wait(140);assert.equal(r.hostId,joined.memberId);
+ restored.disconnect();await wait(180);assert.equal(r.hostId,made.memberId);assert.equal(r.members[1].bot,true);
+ r.state.phase='won';assert.equal((await call(a,'start',{revision:r.revision})).ok,true);
+ const back=await client();await call(back,'join',{code:r.code,token:joined.token});assert.equal(r.hostId,made.memberId);
+ await call(a,'leave');assert.equal(r.hostId,joined.memberId);
+});
+test('waiting host disconnect expires after grace and successor can start',async t=>{
+ const {server,client}=await fixture(t,{disconnectGraceMs:100,turnMs:600000});const a=await client(),b=await client(),c=await client();
+ const made=await call(a,'create',{name:'甲'}),r=server.rooms.get(made.room.code);const joined=await call(b,'join',{name:'乙',code:r.code});await call(c,'join',{name:'丙',code:r.code});
+ a.disconnect();await wait(30);assert.equal(r.hostId,made.memberId);await wait(150);assert.equal(r.hostId,joined.memberId);assert.equal(r.members.length,2);assert.equal((await call(b,'start',{revision:r.revision})).ok,true);
+});
+
+test('rematch ready belongs to finished match, cancels on disconnect and resets on start',async t=>{
+ const {server,client}=await fixture(t,{turnMs:600000,disconnectGraceMs:500});const a=await client(),b=await client();
+ const made=await call(a,'create',{name:'甲'}),r=server.rooms.get(made.room.code);const joined=await call(b,'join',{name:'乙',code:r.code});
+ assert.equal((await call(a,'ready',{matchId:'bad',ready:true})).ok,false);await call(a,'start',{revision:r.revision});
+ const matchId=r.state.matchId;assert.equal((await call(b,'ready',{matchId,ready:true})).ok,false);r.state.phase='won';
+ assert.equal((await call(b,'ready',{matchId,ready:true})).ok,true);await wait(15);assert.equal(a.room.members[1].ready,true);
+ assert.equal((await call(b,'ready',{matchId,ready:false})).ok,true);assert.equal(r.members[1].readyMatch,null);
+ await call(b,'ready',{matchId,ready:true});b.disconnect();await wait(20);assert.equal(r.members[1].readyMatch,null);
+ const back=await client();const restored=await call(back,'join',{code:r.code,token:joined.token});assert.equal(restored.room.members[1].ready,false);
+ await call(back,'ready',{matchId,ready:true});await call(a,'start',{revision:r.revision});assert.ok(r.members.every(m=>!m.readyMatch));
+ assert.equal((await call(back,'ready',{matchId,ready:true})).ok,false);
+});

@@ -1,6 +1,8 @@
+import {mountHistory,saveMatch} from './match-history.js';
+import './match-history.css';
 import {mountCardPool} from './card-pool-ui.js';
 import './style.css';
-import { createState, COLORS, NAMES, FINISH, finishGoal, roll, move, endTurn, legalPieces, chooseAI, CARDS, normalizeCardPool, CARD_WEIGHTS, CARD_WEIGHT_TOTAL, useCard, discardCard, autoDiscard, chooseAICard } from './engine.js';
+import { createState, COLORS, NAMES, FINISH, finishGoal, roll, move, endTurn, legalPieces, chooseAI, CARDS, normalizeCardPool, CARD_WEIGHTS, useCard, discardCard, autoDiscard, chooseAICard } from './engine.js';
 import { mountBoard } from './board.js';
 import { mountOnline, escapeHTML } from './online.js';
 import './online.css';
@@ -51,6 +53,7 @@ const localPool=mountCardPool(setupRules,$('#setup-form .modal-note'),'local-car
 setupRules.addEventListener('change',()=>{const team=setupRules.value==='skills2v2';$('#count').disabled=team;if(team)$('#count').value='4';});
 const skills=mountSkills({getState:()=>state,getOnline:()=>online,isBusy:()=>busy,play:playCard,discard:discardSelected});
 const feedback=mountFeedback();
+mountHistory();
 let lastRoomRevision=null,lastRoomCode=null;
 let roomQueue=Promise.resolve(),networkVisual=false,networkEpoch=0;
 let predictedMove=null;
@@ -98,6 +101,7 @@ function render() {
   if(onlineRoll){$('#roll').disabled=true;$('#roll').textContent=onlineRoll.waiting?'等待点数…':'正在掷骰…';$('#status').textContent=$('#roll').textContent;}
   skills.render();
   feedback.render(state);
+  if(!online?.room)saveMatch(state);
 }
 function scheduleAI() {
   clearTimeout(timer);
@@ -275,9 +279,9 @@ async function applyRoom(room,epoch){
 let refreshFrame=null;
 function refreshOnline(){if(refreshFrame!==null)return;refreshFrame=requestAnimationFrame(()=>{refreshFrame=null;render();});}
 online=mountOnline({
-  apply(room){
+  apply(room,_memberId,restored=false){
     const epoch=networkEpoch;
-    roomQueue=roomQueue.then(()=>applyRoom(room,epoch)).catch(error=>{
+    roomQueue=roomQueue.then(()=>{if(restored&&epoch===networkEpoch){lastRoomRevision=null;onlineRoll=null;predictedMove=null;networkVisual=false;busy=false;}return applyRoom(room,epoch);}).catch(error=>{
       console.error('Room animation failed',error);networkVisual=false;busy=false;render();
     });
   },

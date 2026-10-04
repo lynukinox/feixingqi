@@ -11,7 +11,7 @@ export function loadRooms(path,ttl){
     if(r.state)r.state.monsters??=[];
     if(r.state)r.state.bombs??=[];
     if(r.state)r.state.players.forEach(p=>{p.completedTurns??=Math.max(0,r.state.round-1);p.stats??={captures:0,destroyed:0,cardsUsed:0};p.pendingCards??=[];p.cruise??=[false,false,false,false];});
-    return {...r,event:null,timer:null,deadline:null,members:r.members.map(m=>({...m,socketId:null}))};
+    return {...r,event:null,timer:null,deadline:null,members:r.members.map(m=>({...m,socketId:null,readyMatch:null}))};
   });
 }
 export function saveRooms(path,rooms){

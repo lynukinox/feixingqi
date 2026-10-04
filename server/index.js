@@ -14,12 +14,13 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
   const offlineTimers=new Map();
   function cancelOffline(m){clearTimeout(offlineTimers.get(m.id));offlineTimers.delete(m.id);m.reconnectUntil=null;}
   function waitForReconnect(r,m){
-    if(m.socketId||m.bot||offlineTimers.has(m.id)||!r.state||r.state.phase==='won')return;
+    if(m.socketId||m.bot||offlineTimers.has(m.id))return;
     m.reconnectUntil=Date.now()+disconnectGraceMs;
     const timer=setTimeout(()=>{
       offlineTimers.delete(m.id);m.reconnectUntil=null;
-      if(closing||rooms.get(r.code)!==r||m.socketId||m.bot||r.state?.phase==='won')return;
+      if(closing||rooms.get(r.code)!==r||m.socketId||m.bot)return;
       const index=r.members.indexOf(m);if(index<0)return;
+      if(!r.state){r.members.splice(index,1);log(r,`${m.name}离线超时，已退出等待房间`);publish(r);return;}
       m.bot=true;r.state.players[index].ai=true;
       log(r,`${m.name}离线超时，电脑暂时接管`,r.state.players[index].id);
       if(r.state.current===index)arm(r);
@@ -44,7 +45,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
     try{done(null,!req.headers.origin||new URL(req.headers.origin).host===req.headers.host);}catch{done(null,false);}
   }});
   const hostOf=r=>{
-    const previous=r.members.find(m=>m.id===r.hostId&&!m.bot&&m.socketId);
+    const previous=r.members.find(m=>m.id===r.hostId&&!m.bot&&(m.socketId||m.reconnectUntil>Date.now()));
     r.hostId=previous?.id??r.members.find(m=>!m.bot&&m.socketId)?.id??r.members.find(m=>!m.bot)?.id;
     return r.hostId;
   };
@@ -59,9 +60,11 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
         p.pendingCards=(p.pendingCards||[]).map(()=>null);
       });
     }
-    return {code:r.code,rules:r.rules,cardPool:r.cardPool??normalizeCardPool(),finishGoal:r.finishGoal===3?3:4,teamMode:!!r.teamMode,swap:r.swap??null,revision:r.revision,host:hostOf(r),status:r.state?'playing':'waiting',members:r.members.map(({id,name,socketId,bot,reconnectUntil},i)=>({id,name,bot:!!bot,connected:!!socketId,reconnectUntil:reconnectUntil??null,color:r.state?.players[i]?.id??i})),state,logs:r.logs,cardLogs:r.cardLogs??r.logs.filter(entry=>entry.kind==='card'||entry.text.includes('使用了「')),deadline:r.deadline,lastDie:r.lastDie,event:r.event};
+    return {code:r.code,rules:r.rules,cardPool:r.cardPool??normalizeCardPool(),finishGoal:r.finishGoal===3?3:4,teamMode:!!r.teamMode,swap:r.swap??null,revision:r.revision,host:r.hostId,status:r.state?'playing':'waiting',members:r.members.map(({id,name,socketId,bot,reconnectUntil,readyMatch},i)=>({id,name,ready:!!(socketId&&!bot&&r.state?.phase==='won'&&readyMatch===r.state.matchId),bot:!!bot,connected:!!socketId,reconnectUntil:reconnectUntil??null,color:r.state?.players[i]?.id??i})),state,logs:r.logs,cardLogs:r.cardLogs??r.logs.filter(entry=>entry.kind==='card'||entry.text.includes('使用了「')),deadline:r.deadline,lastDie:r.lastDie,event:r.event};
   }
   function publish(r,event=null){
+    const previous=r.hostId;hostOf(r);
+    if(previous&&previous!==r.hostId){const next=r.members.find(m=>m.id===r.hostId);if(next)log(r,`${next.name}成为新房主`);}
     r.revision++;r.event=event;r.updated=Date.now();persist();
     for(const m of r.members)if(m.socketId)io.to(m.socketId).emit('room',snapshot(r,m.id));
   }
@@ -91,10 +94,10 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
   function doRoll(r){
     const actor=r.state.players[r.state.current],value=rollDie();roll(r.state,value);r.lastDie=value;
     log(r,`${actor.name}掷出了 ${value} 点`,actor.id);
-    let monsterResult={moves:[],effects:[]};
-    if(!legalPieces(r.state).length){log(r,`${actor.name}暂无可移动飞机，交给下一位`,actor.id);monsterResult.effects.push(...endTurn(r.state,cardRandom));}
-    monsterResult.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
-    arm(r);publish(r,{kind:'roll',value,effects:[...monsterResult.moves.map(m=>({kind:'monster-move',...m})),...monsterResult.effects]});
+    const effects=[];
+    if(!legalPieces(r.state).length){log(r,`${actor.name}暂无可移动飞机，交给下一位`,actor.id);effects.push(...endTurn(r.state,cardRandom));}
+    effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
+    arm(r);publish(r,{kind:'roll',value,effects});
   }
   function doMove(r,piece){
     const actor=r.state.players[r.state.current],result=move(r.state,piece,cardRandom);if(!result)throw Error('请选择可以移动的飞机');
@@ -114,11 +117,11 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
         ack({ok:true,...fn(data)});
       }catch(e){ack({ok:false,error:e.message});}
     });}
-    function join(r,m){
+    function join(r,m,rearm=false){
       if(m.socketId&&m.socketId!==socket.id){const old=io.sockets.sockets.get(m.socketId);if(old){old.data.room=null;old.leave(r.code);old.emit('replaced');}}
       cancelOffline(m);m.socketId=socket.id;socket.data.room=r.code;socket.data.member=m.id;socket.join(r.code);
       for(const other of r.members)waitForReconnect(r,other);
-      if(r.state&&!r.timer)arm(r);publish(r);
+      if(r.state&&(rearm||!r.timer))arm(r);publish(r);
       return {token:m.token,memberId:m.id,room:snapshot(r,m.id)};
     }
     function newMember(name){
@@ -150,9 +153,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(existing){
         const wasBot=!!existing.bot;
         if(wasBot){existing.bot=false;const i=r.members.indexOf(existing);if(r.state)r.state.players[i].ai=false;log(r,`${existing.name}已重连，接回电脑代管的席位`,r.state?.players[i].id);}
-        const result=join(r,existing);
-        if(wasBot&&r.members[r.state.current]?.id===existing.id){arm(r);publish(r);return {...result,room:snapshot(r,existing.id)};}
-        return result;
+        return join(r,existing,wasBot&&r.state&&r.members[r.state.current]?.id===existing.id);
       }
       if(getRoom())throw Error('你已在房间中');if(r.state)throw Error('这局已经开始，请等待下一局');if(r.members.length>=4)throw Error('房间已满（最多 4 人）');
       const m=newMember(name);r.members.push(m);return join(r,m);
@@ -182,13 +183,26 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       }
       r.swap=null;publish(r);return {};
     });
+    handler('ready',({matchId,ready})=>{
+      const r=getRoom(),m=r?.members.find(m=>m.id===socket.data.member&&m.socketId===socket.id&&!m.bot);
+      if(!m||r.state?.phase!=='won'||matchId!==r.state.matchId)throw Error('这局已更新，请回到房间查看');
+      if(typeof ready!=='boolean')throw Error('准备状态无效');
+      m.readyMatch=ready?matchId:null;publish(r);return {};
+    });
+    handler('transfer-host',({revision,target})=>{
+      const r=getRoom();if(!r||r.hostId!==socket.data.member)throw Error('只有房主可以转让房间');
+      if(revision!==r.revision)throw Error('房间状态已更新，请重试');
+      const next=r.members.find(m=>m.id===target&&m.socketId&&!m.bot&&m.id!==r.hostId);
+      if(!next)throw Error('请选择其他在线玩家');
+      r.hostId=next.id;log(r,`${next.name}成为新房主`);publish(r);return {};
+    });
     handler('start',({revision})=>{
       const r=getRoom();if(!r||hostOf(r)!==socket.data.member)throw Error('只有房主可以开始');
       if(revision!==r.revision)throw Error('房间状态已更新，请重试');
       if(r.state&&r.state.phase!=='won')throw Error('对局已经开始');
       if(r.teamMode&&r.members.length!==4)throw Error('2v2 需要四位玩家全部加入');
       if(r.members.length<2||r.members.some(m=>!m.bot&&!m.socketId))throw Error('至少需要 2 人，且所有成员均在线');
-      r.swap=null;
+      r.swap=null;r.members.forEach(m=>m.readyMatch=null);
       r.state=createState({mode:'local',count:r.members.length,rules:r.rules,teamMode:r.teamMode,finishGoal:r.finishGoal,cardPool:r.cardPool,rng:cardRandom});r.state.players.forEach((p,i)=>{p.name=r.members[i].name;p.ai=!!r.members[i].bot;});r.logs=[];r.cardLogs=[];r.lastDie=null;
       log(r,'所有飞行员已就位，联网对局开始！');arm(r);publish(r,{kind:'start'});return {};
     });
@@ -217,7 +231,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
     handler('leave',()=>{
       const r=getRoom();if(!r)return {};
       const index=r.members.findIndex(m=>m.id===socket.data.member),member=r.members[index];
-      socket.leave(r.code);socket.data.room=null;socket.data.member=null;
+      member.readyMatch=null;cancelOffline(member);socket.leave(r.code);socket.data.room=null;socket.data.member=null;
       if(r.state){
         member.socketId=null;member.bot=true;
         r.state.players[index].ai=true;
@@ -229,7 +243,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       }
       persist();return {};
     });
-    socket.on('disconnect',()=>{if(closing)return;const r=getRoom();if(!r)return;const m=r.members.find(m=>m.id===socket.data.member);if(m?.socketId!==socket.id)return;m.socketId=null;
+    socket.on('disconnect',()=>{if(closing)return;const r=getRoom();if(!r)return;const m=r.members.find(m=>m.id===socket.data.member);if(m?.socketId!==socket.id)return;m.socketId=null;m.readyMatch=null;
       waitForReconnect(r,m);if(r.state&&r.members[r.state.current]===m)arm(r);
       if(!r.members.some(m=>m.socketId)){clearTimeout(r.timer);r.timer=null;r.deadline=null;}publish(r);
     });

@@ -7,7 +7,7 @@ export function mountCardPool(rules,anchor,id){
   const read=()=>Array.from(box.querySelectorAll('input:checked'),input=>input.value);
   const update=()=>{box.hidden=rules.value==='classic';const count=read().length;box.querySelector('summary span').textContent=`${count} / ${CARD_KEYS.length}`;box.querySelector('.pool-error').textContent=count?'':'请至少选择一种卡牌';};
   box.addEventListener('change',update);rules.addEventListener('change',update);
-  for(const [selector,checked] of [['[data-all]',true],['[data-clear]',false]])box.querySelector(selector).onclick=()=>{box.querySelectorAll('input').forEach(input=>input.checked=checked);update();};
+  for(const [selector,checked] of [['[data-all]',true],['[data-clear]',false]])box.querySelector(selector).onclick=()=>{box.querySelectorAll('input').forEach(input=>input.checked=checked);update();box.dispatchEvent(new Event('change',{bubbles:true}));};
   update();
-  return {read,valid(){if(rules.value==='classic'||read().length)return true;box.open=true;update();box.querySelector('input').focus();return false;}};
+  return {read,set(pool){box.querySelectorAll('input').forEach(input=>input.checked=pool.includes(input.value));update();},valid(){if(rules.value==='classic'||read().length)return true;box.open=true;update();box.querySelector('input').focus();return false;}};
 }
