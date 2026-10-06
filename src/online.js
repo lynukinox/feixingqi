@@ -1,4 +1,4 @@
-import {mountSkillIdeas} from './skill-ideas.js';
+import {mountSkillIdeas,rememberIdeaToken} from './skill-ideas.js';
 import {readPreferences,savePreferences} from './room-preferences.js';
 import {saveMatch} from './match-history.js';
 import {mountCardPool} from './card-pool-ui.js';
@@ -12,14 +12,14 @@ export function mountOnline({apply,reset,refresh}) {
   const readSaved=(storage,key)=>{try{return JSON.parse(storage.getItem(key));}catch{return null;}};
   const saved=()=>readSaved(sessionStorage,'flight-room')||readSaved(localStorage,'flight-room');
   const credential=code=>readSaved(localStorage,`flight-seat-${code.toUpperCase()}`);
-  const forgetSeat=code=>{try{localStorage.removeItem(`flight-seat-${code.toUpperCase()}`);}catch{}};
+  const forgetSeat=code=>{try{rememberIdeaToken(credential(code)?.token);localStorage.removeItem(`flight-seat-${code.toUpperCase()}`);}catch{}};
   const remember=data=>{
     for(const storage of [sessionStorage,localStorage])try{if(data)storage.setItem('flight-room',JSON.stringify(data));else storage.removeItem('flight-room');}catch{}
     if(data)try{localStorage.setItem(`flight-seat-${data.code}`,JSON.stringify(data));}catch{}
   };
   let socket=null,room=null,memberId=null,pending=false,connected=false,leaving=false;
   let pendingAction='';
-  const ideas=mountSkillIdeas({getContext:()=>({room,memberId,connected}),request:(...args)=>request(...args)});
+  const ideas=mountSkillIdeas({getContext:()=>({room,memberId,connected,token:room?credential(room.code)?.token:null}),request:async(...args)=>{connect();if(!socket.connected)await new Promise((resolve,reject)=>{const active=socket,timer=setTimeout(()=>{active.off('connect',done);reject(Error('暂时无法连接收藏服务，请稍后再试'));},8500);function done(){clearTimeout(timer);resolve();}active.once('connect',done);});return request(...args);}});
   const actionHint=document.createElement('div');actionHint.id='action-hint';actionHint.hidden=true;actionHint.setAttribute('role','status');document.querySelector('#board').append(actionHint);
   const signals=mountSignals({send:async signal=>{try{return await request('signal',{signal});}catch(error){message(error.message);throw error;}}});
   let reconnecting=false,recoveryText='',recoveryTimer;

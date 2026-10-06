@@ -17,6 +17,7 @@ import {mountVictoryFocus} from './victory-focus.js';
 import {routeDuration} from './motion.js';
 import {sounds} from './sound.js';
 import {mountChampionshipPoint} from './championship-point.js';
+import './mobile-polish.css';
 
 const planeIcon='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2 2.5 7 7 4v3l-7-2v5l2.5 2v1l-5-1-5 1v-1l2.5-2v-5l-7 2v-3l7-4L12 2Z" fill="currentColor"/></svg>';
 const app=document.querySelector('#app');
@@ -290,3 +291,8 @@ online=mountOnline({
   reset(){networkEpoch++;onlineRoll=null;predictedMove=null;networkVisual=false;feedback.reset();lastRoomCode=null;lastRoomRevision=null;generation++;clearTimeout(timer);busy=false;state=createState();logs=[];$('#new-game').innerHTML='<span>↻</span> 开始新对局';$('.local-badge').textContent='本地畅玩';if($('#win-dialog').open)$('#win-dialog').close();drawDie();render();},
   refresh:refreshOnline
 });
+
+// Keep secondary destinations together, leaving the roll and hand close to the board.
+const utilities=document.createElement('nav');utilities.className='game-utilities';utilities.setAttribute('aria-label','对局与创意');
+$('#new-game').before(utilities);
+for(const id of ['new-game','history-open','idea-submit-open','idea-library-open']){const button=document.getElementById(id);if(button)utilities.append(button);}

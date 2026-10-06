@@ -1,3 +1,4 @@
+import {createIdeaStore} from './idea-store.js';
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
@@ -8,8 +9,11 @@ import {loadRooms,saveRooms} from './room-store.js';
 import {SIGNALS} from '../src/signals.js';
 import {normalizeCardPool,createState,roll,move,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,COLORS} from '../src/engine.js';
 
-export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
-  const rooms=new Map(loadRooms(storagePath,roomTtlMs).map(r=>[r.code,r])),root=resolve(fileURLToPath(new URL('../dist',import.meta.url)));
+export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,ideaStoragePath=storagePath?resolve(storagePath,'../ideas.json'):null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
+  const restoredRooms=loadRooms(storagePath,Infinity),ideaStore=createIdeaStore(ideaStoragePath);
+  for(const room of restoredRooms)if(room.ideas?.length||room.ideaArchiveId)ideaStore.ensure(room);
+  const rooms=new Map(restoredRooms.filter(r=>Date.now()-r.updated<roomTtlMs).map(r=>[r.code,r])),root=resolve(fileURLToPath(new URL('../dist',import.meta.url)));
+  if(restoredRooms.some(r=>r.ideaArchiveId))saveRooms(storagePath,rooms);
   let closing=false;
   const offlineTimers=new Map();
   function cancelOffline(m){clearTimeout(offlineTimers.get(m.id));offlineTimers.delete(m.id);m.reconnectUntil=null;}
@@ -64,6 +68,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
   }
   function publish(r,event=null){
     const previous=r.hostId;hostOf(r);
+    if(r.ideaArchiveId&&previous!==r.hostId)ideaStore.ensure(r);
     if(previous&&previous!==r.hostId){const next=r.members.find(m=>m.id===r.hostId);if(next)log(r,`${next.name}成为新房主`);}
     r.revision++;r.event=event;r.updated=Date.now();persist();
     for(const m of r.members)if(m.socketId)io.to(m.socketId).emit('room',snapshot(r,m.id));
@@ -129,17 +134,32 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       return {id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),name:name.trim(),socketId:null};
     }
     const ideaMember=()=>{const r=getRoom(),m=r?.members.find(m=>m.id===socket.data.member&&m.socketId===socket.id&&!m.bot);if(!m)throw Error('请先加入房间');return {r,m};};
-    const shareIdeas=r=>{r.updated=Date.now();persist();io.to(r.code).emit('ideas',{code:r.code,items:r.ideas||[]});};
-    handler('idea-list',()=>{const {r}=ideaMember();return {code:r.code,items:r.ideas||[]};});
-    handler('idea-submit',({title,effect,requestId})=>{
-      const {r,m}=ideaMember();r.ideas??=[];
+    const shareIdeas=r=>{const book=ideaStore.ensure(r);r.updated=Date.now();persist();io.to(r.code).emit('ideas',{code:r.code,archiveId:book.id,items:book.items});};
+    handler('idea-list',()=>{const {r}=ideaMember(),book=ideaStore.ensure(r);persist();return {code:r.code,archiveId:book.id,items:book.items};});
+    handler('idea-archives',({tokens})=>({archives:ideaStore.discover(tokens)}));
+    handler('idea-archive',({archiveId,token})=>{
+      const {book,member}=ideaStore.authorize(archiveId,token),active=[...rooms.values()].find(r=>r.ideaArchiveId===book.id);if(active)ideaStore.ensure(active);
+      return {archiveId:book.id,code:book.code,items:book.items,canReview:book.hostId===member.id};
+    });
+    handler('idea-archive-review',({archiveId,token,id,status})=>{
+      const {book,member}=ideaStore.authorize(archiveId,token),active=[...rooms.values()].find(r=>r.ideaArchiveId===book.id);if(active)ideaStore.ensure(active);
+      if(book.hostId!==member.id)throw Error('只有该收藏的房主可以审核');
+      if(!['pending','accepted','declined'].includes(status))throw Error('审核状态无效');const idea=book.items.find(i=>i.id===id);if(!idea)throw Error('创意不存在');
+      idea.status=status;ideaStore.save();if(active)shareIdeas(active);return {};
+    });
+    function submitIdea(items,m,{title,effect,requestId}){
       if(typeof requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(requestId))throw Error('提交标识无效，请重新打开创意箱');
-      const previous=r.ideas.find(i=>i.authorId===m.id&&i.requestId===requestId);if(previous)return {id:previous.id};
+      const previous=items.find(i=>i.authorId===m.id&&i.requestId===requestId);if(previous)return previous;
       if(typeof title!=='string'||!title.trim()||title.trim().length>24||typeof effect!=='string'||!effect.trim()||effect.trim().length>500)throw Error('卡名限 1–24 字，效果限 1–500 字');
-      if(r.ideas.length>=50)throw Error('本房间最多保存 50 个创意，请先导出收藏');
-      if(r.ideas.filter(i=>i.authorId===m.id).length>=10)throw Error('每人每个房间最多提交 10 个创意');
-      const idea={id:randomBytes(8).toString('hex'),requestId,authorId:m.id,author:m.name,title:title.trim(),effect:effect.trim(),status:'pending',createdAt:Date.now()};
-      r.ideas.push(idea);shareIdeas(r);return {id:idea.id};
+      if(items.length>=50)throw Error('此收藏最多保存 50 个创意，请先导出收藏');
+      if(items.filter(i=>i.authorId===m.id).length>=10)throw Error('每人每个收藏最多提交 10 个创意');
+      const idea={id:randomBytes(8).toString('hex'),requestId,authorId:m.id,author:m.name||'玩家',title:title.trim(),effect:effect.trim(),status:'pending',createdAt:Date.now()};items.push(idea);return idea;
+    }
+    handler('idea-submit',data=>{const {r,m}=ideaMember();ideaStore.ensure(r);const idea=submitIdea(r.ideas,m,data);shareIdeas(r);return {id:idea.id};});
+    handler('idea-personal',({token,name})=>ideaStore.personal(token,name));
+    handler('idea-archive-submit',data=>{
+      const {book,member}=ideaStore.authorize(data.archiveId,data.token),active=[...rooms.values()].find(r=>r.ideaArchiveId===book.id);if(active)ideaStore.ensure(active);
+      const idea=submitIdea(book.items,member,data);ideaStore.save();if(active)shareIdeas(active);return {id:idea.id};
     });
     handler('idea-review',({id,status})=>{
       const {r,m}=ideaMember();if(r.hostId!==m.id)throw Error('只有房主可以审核创意');
@@ -214,7 +234,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(revision!==r.revision)throw Error('房间状态已更新，请重试');
       const next=r.members.find(m=>m.id===target&&m.socketId&&!m.bot&&m.id!==r.hostId);
       if(!next)throw Error('请选择其他在线玩家');
-      r.hostId=next.id;log(r,`${next.name}成为新房主`);publish(r);return {};
+      r.hostId=next.id;if(r.ideaArchiveId)ideaStore.ensure(r);log(r,`${next.name}成为新房主`);publish(r);return {};
     });
     handler('start',({revision})=>{
       const r=getRoom();if(!r||hostOf(r)!==socket.data.member)throw Error('只有房主可以开始');
