@@ -10,7 +10,7 @@ try{
   await p.locator('#online-open').click();await expect(p.locator('#online-dialog')).toBeVisible();assert.equal(await p.locator('#room-create').evaluate(el=>getComputedStyle(el).color),'rgb(255, 250, 242)');
   if(size.width<=760)assert.equal(await p.locator('#online-name').evaluate(el=>getComputedStyle(el).fontSize),'16px');
   const rect=await p.locator('#online-dialog').boundingBox();assert.ok(rect.width<=size.width&&rect.height<=size.height);await p.locator('#online-dialog .close').click();
-  if(size.width===390){await p.screenshot({path:'artifacts/mobile-dark-home.png',fullPage:true});await p.locator('#new-game').click();await p.locator('#game-rules').selectOption('skills');await p.locator('#setup-form [type=submit]').click();await p.locator('.control-panel').screenshot({path:'artifacts/mobile-dark-controls.png'});await p.locator('#idea-submit-open').click();await p.locator('#skill-ideas-dialog').screenshot({path:'artifacts/mobile-dark-dialog.png'});}
+  if(size.width===390){await p.screenshot({path:'artifacts/mobile-dark-home.png',fullPage:true});await p.locator('#new-game').click();await p.locator('#game-rules').selectOption('skills');await p.locator('#setup-form [type=submit]').click();await p.locator('.control-panel').screenshot({path:'artifacts/mobile-dark-controls.png'});await p.locator('#idea-submit-open').click();await p.locator('#idea-inbox-dialog').screenshot({path:'artifacts/mobile-dark-dialog.png'});}
  }
  assert.deepEqual(errors,[]);console.log('PASS: 320/390 phone, landscape and desktop widths, dark controls, dialog bounds, mobile input sizes and working setup/creative entry.');
 }finally{await browser.close();await server.close();}

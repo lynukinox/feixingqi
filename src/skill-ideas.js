@@ -1,3 +1,4 @@
+import {mountIdeaInbox} from './idea-inbox.js';
 import {escapeHTML} from './online.js';
 import './skill-ideas.css';
 const labels={pending:'待考虑',accepted:'已采纳',declined:'不采用'};
@@ -11,7 +12,7 @@ export function mountSkillIdeas({getContext,request}){
  let code=null,items=[],pending=false,submission=null,loaded=false,loadSerial=0,lastListKey='',library=false,selected=null,archiveHost=false,composing=false;
  const archiveSelect=dialog.querySelector('#idea-archive-select'),filter=dialog.querySelector('#idea-filter');filter.onchange=()=>draw();
  const libraryButton=document.createElement('button');libraryButton.id='idea-library-open';libraryButton.className='secondary-button';libraryButton.textContent='创意收藏 ↗';document.querySelector('#new-game').after(libraryButton);libraryButton.onclick=()=>showLibrary();
- const submitButton=document.createElement('button');submitButton.id='idea-submit-open';submitButton.className='secondary-button';submitButton.textContent='提交创意 ↗';libraryButton.before(submitButton);submitButton.onclick=()=>showLibrary(true);
+ const submitButton=document.createElement('button');submitButton.id='idea-submit-open';submitButton.className='secondary-button';submitButton.textContent='提交创意 ↗';libraryButton.before(submitButton);const inbox=mountIdeaInbox(request);submitButton.onclick=()=>inbox.show();
  function remember(data){const token=getContext().token;if(!data.archiveId||!token)return;const rows=readArchives(),entry={archiveId:data.archiveId,code:data.code,token};try{localStorage.setItem(ARCHIVES,JSON.stringify([entry,...rows.filter(r=>r.archiveId!==entry.archiveId)]));}catch{status.textContent='浏览器未能保存收藏入口，请及时导出备份。';}}
  function draw(){
   const context=getContext(),host=library?archiveHost:context.room?.host===context.memberId,enabled=context.connected&&(library?!!selected:context.room?.code===code);

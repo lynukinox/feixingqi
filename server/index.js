@@ -1,3 +1,4 @@
+import {createIdeaInbox,loadInboxKey} from './idea-inbox.js';
 import {createIdeaStore} from './idea-store.js';
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
@@ -9,7 +10,8 @@ import {loadRooms,saveRooms} from './room-store.js';
 import {SIGNALS} from '../src/signals.js';
 import {normalizeCardPool,createState,roll,move,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,COLORS} from '../src/engine.js';
 
-export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,ideaStoragePath=storagePath?resolve(storagePath,'../ideas.json'):null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
+export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,ideaStoragePath=storagePath?resolve(storagePath,'../ideas.json'):null,inboxAdminKey=null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
+  const inbox=createIdeaInbox(ideaStoragePath?resolve(ideaStoragePath,'../inbox.json'):null,inboxAdminKey);
   const restoredRooms=loadRooms(storagePath,Infinity),ideaStore=createIdeaStore(ideaStoragePath);
   for(const room of restoredRooms)if(room.ideas?.length||room.ideaArchiveId)ideaStore.ensure(room);
   const rooms=new Map(restoredRooms.filter(r=>Date.now()-r.updated<roomTtlMs).map(r=>[r.code,r])),root=resolve(fileURLToPath(new URL('../dist',import.meta.url)));
@@ -122,6 +124,9 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
         ack({ok:true,...fn(data)});
       }catch(e){ack({ok:false,error:e.message,...(e.code?{code:e.code}:{})});}
     });}
+    handler('inbox-submit',data=>inbox.submit(data));
+    handler('inbox-list',data=>inbox.list(data));
+    handler('inbox-review',data=>inbox.review(data));
     function join(r,m,rearm=false){
       if(m.socketId&&m.socketId!==socket.id){const old=io.sockets.sockets.get(m.socketId);if(old){old.data.room=null;old.leave(r.code);old.emit('replaced');}}
       cancelOffline(m);m.socketId=socket.id;socket.data.room=r.code;socket.data.member=m.id;socket.join(r.code);
@@ -292,7 +297,8 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
   return {http,io,rooms,listen:(port=3001,host='127.0.0.1')=>new Promise(resolve=>http.listen(port,host,()=>resolve(http.address()))),close:async()=>{closing=true;persist();clearInterval(cleanup);for(const timer of offlineTimers.values())clearTimeout(timer);offlineTimers.clear();for(const r of rooms.values())clearTimeout(r.timer);await new Promise(resolve=>io.close(resolve));}};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const server=createGameServer({storagePath:process.env.ROOM_STORE||resolve('data/rooms.json')});
+  const storagePath=process.env.ROOM_STORE||resolve('data/rooms.json');
+  const server=createGameServer({storagePath,inboxAdminKey:loadInboxKey(resolve(storagePath,'../idea-admin-key.txt'))});
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await server.close();process.exit(0);});
   const address=await server.listen(Number(process.env.PORT)||3001,process.env.HOST||'127.0.0.1');
   console.log(`Cloud Hop online: http://${address.address}:${address.port}`);
