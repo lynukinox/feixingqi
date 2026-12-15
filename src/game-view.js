@@ -44,7 +44,7 @@ function actionFor(state, online, busy, onlineRoll, canMove) {
   if (player.pendingCards.length) return ['请先选择弃牌', '手牌已满，请选择要弃掉的牌'];
   if (state.phase === 'choose')
     return ['请先选择飞机', canMove ? '选择一架飞机，继续航程' : '暂时没有可以移动的飞机'];
-  return ['掷骰子 <span>↗</span>', '掷出 2、4、6 点，让飞机出发'];
+  return ['掷骰子', '掷出 2、4、6 点，让飞机出发'];
 }
 
 function renderPlayers(state, current, goal, showCards) {
@@ -111,17 +111,17 @@ export function renderGame(state, { online, busy, onlineRoll, logs }) {
   const [action, status] = actionFor(state, online, busy, onlineRoll, available.length > 0);
   const goal = finishGoal(state);
   const settings = room || state;
-  const mode = settings.teamMode ? '技能 2v2' : settings.rules === 'skills' ? '技能' : '经典';
+  const mode = settings.teamMode ? '技能 2v2' : settings.rules === 'skills' ? '技能模式' : '经典模式';
   const pace = settings.finishGoal === 3 ? '快速局 · 3 架获胜' : '标准局';
   const localMode = state.players.some((p) => p.ai) ? '人机对战' : '朋友同屏';
+  setText(byId('board-mode'), mode);
   setText(
-    byId('mode-label'),
-    room
-      ? `${mode} · ${pace} · 联网 ${room.code}`
-      : `${mode} · ${localMode} · ${state.players.length} 人 · ${pace}`,
+    byId('mode-detail'),
+    room ? `${pace} · 联网 ${room.code}` : `${localMode} · ${state.players.length} 人 · ${pace}`,
   );
-  setText(badge, !room ? '本地畅玩' : online.connected ? '● 好友联机' : '○ 正在重连');
-  setMarkup(newGame, room ? '联网对局中 · 离开房间后可单机' : '<span>↻</span> 开始新对局');
+  badge.classList.toggle('reconnecting', !!room && !online.connected);
+  setText(badge, !room ? '本地畅玩' : online.connected ? '好友联机' : '正在重连');
+  setText(newGame.querySelector('span'), room ? '联网对局中' : '开始新对局');
   newGame.disabled = busy || !!room;
 
   const name = waiting
@@ -139,12 +139,14 @@ export function renderGame(state, { online, busy, onlineRoll, logs }) {
   setText(byId('announcement'), `${name}，${status}`);
   setText(byId('turn'), String(state.turn).padStart(2, '0'));
   setText(byId('player-count'), `${state.players.length} PLAYERS`);
-  setText(
-    byId('board-tip'),
-    canChoose ? '点击发光的飞机，或使用编号按钮' : state.phase === 'won' ? '所有航程，都值得庆祝' : status,
-  );
+  const tip = canChoose
+    ? '点击发光的飞机，或使用编号按钮'
+    : human && !busy && state.phase === 'roll' && !player.pendingCards.length
+      ? `率先归航 ${goal} 架飞机即可获胜`
+      : status;
+  setText(byId('board-tip'), tip);
   rollButton.disabled = busy || !human || state.phase !== 'roll' || player.pendingCards.length > 0;
-  setMarkup(rollButton, action);
+  setText(rollButton.querySelector('span'), action);
   setMarkup(
     pieceActions,
     canChoose
@@ -157,6 +159,7 @@ export function renderGame(state, { online, busy, onlineRoll, logs }) {
       : '',
   );
   renderPlayers(state, player.id, goal, state.rules === 'skills' && !waiting);
+  document.querySelector('.log-panel').hidden = state.rules !== 'skills' || waiting;
   setMarkup(
     byId('log'),
     logs

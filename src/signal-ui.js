@@ -17,7 +17,7 @@ export function mountSignals({ send }) {
   const hint = document.createElement('small');
   hint.setAttribute('role', 'status');
   controls.append(toggle, menu, hint);
-  document.querySelector('#table-hands').before(controls);
+  document.querySelector('.room-tools').append(controls);
   const overlay = document.createElement('div');
   overlay.id = 'signal-overlay';
   overlay.setAttribute('aria-live', 'polite');

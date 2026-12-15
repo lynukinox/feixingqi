@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 136" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffd297"/><stop offset="1" stop-color="#ffe0b9" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="paint" x2=".18" y2=".95">
+      <stop stop-color="#ffa867"/><stop offset=".55" stop-color="#f27d47"/><stop offset="1" stop-color="#cf5236"/>
+    </linearGradient>
+    <linearGradient id="chassis" x2="0" y2="1">
+      <stop stop-color="#fffdf3"/><stop offset=".67" stop-color="#fff5dc"/><stop offset="1" stop-color="#e7cfae"/>
+    </linearGradient>
+    <g id="cloud" stroke-linecap="round">
+      <path d="M6 29h118a14 14 0 0 0-19-12A20 20 0 0 0 77 9a28 28 0 0 0-48 9A18 18 0 0 0 6 29" fill="#fffefa"/>
+      <path d="M13 29h99m-70 7h39m8 0h7" stroke="#c1cec9" stroke-width="1.3"/>
+    </g>
+    <path id="spark" d="M0-7Q1-1 6 0Q1 1 0 7Q-1 1-6 0Q-1-1 0-7" fill="#dd9958"/>
+  </defs>
+  <circle cx="481" cy="78" r="64" fill="url(#sun)"/>
+  <g opacity=".85">
+    <use href="#cloud" transform="translate(555 77) scale(.89)"/>
+    <use href="#cloud" transform="translate(248 22) scale(.66)"/>
+    <use href="#cloud" transform="translate(82 75) scale(.46)"/>
+    <use href="#cloud" transform="translate(330 93) scale(.82)"/>
+  </g>
+  <g stroke="#a47752" stroke-width="1.65" stroke-linecap="round">
+    <path d="M18 69C81 2 180 13 206 55c25 41-40 53-34 11 6-40 74-29 117 4 37 28 70 24 117 8" stroke-dasharray="4 7" opacity=".72"/>
+    <circle cx="16" cy="72" r="4" fill="#f4ac69" stroke="none"/><circle cx="16" cy="72" r="8" opacity=".4"/>
+  </g>
+  <use href="#spark" x="239" y="101"/><use href="#spark" x="391" y="27"/>
+  <use href="#spark" transform="translate(605 52) scale(.7)"/><use href="#spark" transform="translate(143 17) scale(.65)"/>
+  <g stroke="#7894a3" stroke-width="1.7" stroke-linecap="round">
+    <path d="M553 29q7-3 11 3 4-8 12-8m-4 18q4-2 7 1 3-5 7-5"/>
+    <path d="M282 107h23m7 0h6M590 68h30m-20 6h8" opacity=".5"/>
+  </g>
+  <g transform="translate(402 66) rotate(-11)" stroke="#324960" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="m57-8-30-34q-2-4 4-4h15q6 0 11 4L97-9" fill="url(#paint)"/>
+    <path d="m31-39 22-1" stroke="#fff0ca" stroke-width="4"/>
+    <path d="m-2 5-10-26q-1-5 3-5H1q3 0 7 4L23-4" fill="url(#paint)"/>
+    <path d="M-8-16H12" stroke="#fff1d2" stroke-width="4"/>
+    <path d="M50-9q8-17 25-18 21-1 30 18" fill="#8ab9ce"/>
+    <path d="M74-26 70-9M88-24l5 14"/>
+    <path d="m60-17 6-4m12-2 4 1" stroke="#f7faf2" stroke-width="2.5"/>
+    <path d="M-5 1Q32-9 75-12q38-4 48 5l1 20q-13 15-52 12Q28 20-5 7Q-10 5-5 1Z" fill="url(#chassis)"/>
+    <path d="M9 5Q58 12 120 1l2 6Q56 18 9 5Z" fill="#ea6e43" stroke="none"/>
+    <path d="M104-12q17-3 25 6v19q-7 7-24 9 7-17-1-34Z" fill="url(#paint)"/>
+    <path d="M110-8q9-1 12 2" stroke="#ffcf8d"/>
+    <path d="M129-6q8 2 8 10t-8 9Z" fill="#39546b"/>
+    <path d="M-4 3h17L-2 11l-16-1Z" fill="#ed8656"/>
+    <g fill="#38556e"><circle cx="44" cy="0" r="1.7"/><circle cx="54" cy="-1" r="1.7"/><circle cx="64" cy="-2" r="1.7"/></g>
+    <path d="m86 24 5 10 8-12" stroke-width="3"/>
+    <circle cx="91" cy="36" r="6" fill="#29445c"/><circle cx="91" cy="36" r="2.2" fill="#f7e5c7" stroke="none"/>
+    <path d="M65 10q18-2 28-1L53 44q-6 4-14 4H22q-5 0-2-4Z" fill="url(#paint)"/>
+    <path d="m32 36 24 1 5-5-23-1Z" fill="#ffedc8" stroke="none"/>
+    <path d="M65 14 44 28" stroke="#ffd694"/>
+    <g transform="translate(139 4) rotate(23)">
+      <path d="M0 0Q-8-29 0-31T0 0Q8 29 0 31T0 0" fill="#47627d"/>
+      <circle r="4.4" fill="#f8b564"/>
+    </g>
+    <path d="M157-14q7 12 2 25m-36 8q-1 5 5 10" stroke="#91a2a6" stroke-width="1.5"/>
+  </g>
+</svg>

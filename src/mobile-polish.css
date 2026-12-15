@@ -113,12 +113,59 @@ body dialog {
 body dialog h2 {
   padding-right: 40px;
 }
+body #online-toast {
+  width: max-content;
+  text-align: center;
+  background: var(--button-ink);
+  color: var(--button-text);
+  pointer-events: none;
+}
+.room-tools {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.room-tools:has(#room-summary:not([hidden])) {
+  padding: 0 14px 12px;
+}
 body #room-summary {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
   background: #23364a;
   border-color: #23364a;
   color: #fffaf2;
-  min-height: 58px;
+  min-height: 50px;
   box-shadow: 0 4px 12px #23364a12;
+}
+.room-tools #signal-controls {
+  padding: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.room-tools #signal-controls > button {
+  height: 100%;
+  min-width: 92px;
+}
+.room-tools #signal-controls > small:empty {
+  display: none;
+}
+.room-tools #signal-controls > small:not(:empty) {
+  position: absolute;
+  bottom: 4px;
+  color: #ffdfa9;
+  pointer-events: none;
+}
+.room-tools #signal-controls:has(small:not(:empty)) > button {
+  padding-block: 4px 18px;
+}
+.room-tools #signal-menu {
+  top: calc(100% + 5px);
+  left: auto;
+  right: 0;
 }
 body #room-summary small {
   color: #d1dce6;
@@ -146,15 +193,56 @@ body .skill-card:disabled small.card-action {
   padding-top: 14px;
   border-top: 1px solid #e2e7eb;
 }
-body .game-utilities > .secondary-button {
+body .game-utilities > button.secondary-button {
   margin: 0;
   min-width: 0;
-  font-size: 12px;
+  gap: 7px;
+  padding-inline: 6px;
+  font-size: 13px;
   letter-spacing: 0;
 }
-.game-utilities #new-game,
-.game-utilities #idea-library-open {
-  grid-column: 1/-1;
+body .game-utilities .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+body #roll.primary-button {
+  min-height: 52px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  gap: 11px;
+}
+body #roll:not(:disabled) {
+  background: linear-gradient(110deg, #21374e, #345572);
+  box-shadow:
+    inset 0 1px #ffffff25,
+    0 3px 0 #182f44,
+    0 6px 12px #23364a20;
+}
+body #roll:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #182f44;
+}
+body .header-right #online-open {
+  padding-inline: 18px;
+  font-size: 13px;
+}
+body .header-right #rules span {
+  font-size: 13px;
+}
+body .header-right :is(#sound, #rules) {
+  background: #fffdf8cc;
+  color: #2e475c;
+  border-color: #d9dedf;
+  box-shadow: 0 2px 4px #23364a07;
+}
+body .header-right :is(#sound, #rules):hover {
+  background: #fff;
+  border-color: #98adbd;
+}
+body .control-panel {
+  border-top: 4px solid var(--active);
+  background: linear-gradient(180deg, #fffbf4 0%, #fffdf9 280px);
 }
 body #piece-actions button {
   position: relative;
@@ -182,8 +270,8 @@ body .pool-actions {
   }
   body .header {
     height: auto;
-    min-height: 76px;
-    padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+    min-height: 66px;
+    padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
     gap: 10px;
     flex-wrap: wrap;
   }
@@ -191,11 +279,19 @@ body .pool-actions {
     gap: 6px;
     margin-left: auto;
   }
-  body .header-right .online-open,
-  body .header-right .help-button {
-    padding: 9px 11px;
-    font-size: 11px;
-    min-height: 44px;
+
+  body .header-right #rules {
+    width: 44px;
+    padding: 0;
+  }
+  body .header-right #online-open {
+    padding-inline: 12px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  body .header-right .ui-icon {
+    width: 17px;
+    height: 17px;
   }
   body .help-button span {
     display: none;
@@ -220,16 +316,29 @@ body .pool-actions {
     border-radius: 18px;
   }
   body .board-toolbar {
-    padding: 14px 12px 8px;
-    align-items: flex-start;
+    padding: 10px 13px 8px;
+  }
+  body .board-toolbar::before {
+    content: '';
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    background: var(--flight-scene) right center / 220px auto no-repeat;
+    mask-image: linear-gradient(to right, transparent, black 28%);
+  }
+  body .board-toolbar .round-label {
+    order: 2;
   }
   body .board-toolbar > div {
-    flex-wrap: wrap;
+    width: max-content;
+    display: grid;
+    grid-template-columns: auto 1fr;
     gap: 5px;
     min-width: 0;
   }
-  body .board-toolbar #mode-label {
-    flex-basis: 100%;
+  body .board-toolbar #mode-detail {
+    grid-column: 1 / -1;
     font-size: 11px;
     line-height: 1.5;
   }
@@ -238,18 +347,46 @@ body .pool-actions {
   }
   body #board {
     width: calc(100% - 12px);
-    margin: 4px 6px 10px;
+    margin: 0 6px 3px;
     border-radius: 10px;
   }
   body .board-footer {
-    padding: 0 12px 10px;
+    padding: 0 12px 2px;
+  }
+  .room-tools:has(#room-summary:not([hidden])) {
+    padding: 0 9px 8px;
+    gap: 6px;
+  }
+  body #room-summary {
+    padding: 6px 9px;
+  }
+  body #room-summary small {
+    margin-top: 2px;
+    letter-spacing: 0;
+  }
+  .room-tools #signal-controls > button {
+    min-width: 88px;
+  }
+  .table-hands {
+    padding: 0 9px 8px;
+    gap: 5px;
+  }
+  .table-hand {
+    padding: 6px 8px;
+  }
+  .table-hand > strong {
+    font-size: 16px;
+  }
+  .board-panel .team-summary {
+    margin: 0 9px 8px;
+    padding: 7px 9px;
   }
   body .board-legend {
     padding: 0 12px 10px;
     font-size: 10px;
   }
   body .control-panel {
-    padding: 18px 15px;
+    padding: 10px 15px 16px;
     border-radius: 18px;
   }
   body .turn-heading h2 {
@@ -258,7 +395,7 @@ body .pool-actions {
   body .turn-heading p {
     font-size: 12px;
   }
-  body #roll {
+  body #roll.primary-button {
     min-height: 50px;
     font-size: 15px;
   }
@@ -337,7 +474,31 @@ body .pool-actions {
     flex-wrap: wrap;
   }
 }
+@media (min-width: 361px) and (max-width: 760px) {
+  .table-hands:has(.table-hand:nth-child(3)) {
+    grid-template-columns: repeat(auto-fit, minmax(21%, 1fr));
+  }
+  .table-hands:has(.table-hand:nth-child(3)) .table-hand {
+    display: grid;
+    grid-template-columns: 7px 1fr;
+    gap: 3px 5px;
+    padding: 6px;
+  }
+  .table-hands:has(.table-hand:nth-child(3)) .table-hand > strong,
+  .table-hands:has(.table-hand:nth-child(3)) .table-hand .seat-connection {
+    grid-column: 1/-1;
+    text-align: center;
+  }
+}
 @media (max-width: 360px) {
+  body .board-toolbar::before {
+    display: none;
+  }
+  body .game-utilities > button.secondary-button {
+    font-size: 12px;
+    gap: 5px;
+  }
+
   body .header {
     gap: 8px;
   }
@@ -348,13 +509,9 @@ body .pool-actions {
     width: 30px;
     height: 30px;
   }
-  body .header-right .online-open,
-  body .header-right .help-button {
-    padding: 9px 8px;
-    font-size: 10px;
-  }
-  body .table-hand {
-    padding: 8px 6px;
+
+  .room-tools #room-summary strong {
+    display: none;
   }
   body #piece-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -366,30 +523,6 @@ body .pool-actions {
   }
 }
 
-/* Keep the two play surfaces visually distinct, with the turn colour on the controls. */
-body .board-panel {
-  background: #fffdf8;
-  border: 1px solid #d8d8ce;
-  box-shadow: 0 8px 24px #2034490c;
-}
-body .board-toolbar .round-label {
-  color: #fffaf2;
-  background: #23364a;
-  padding: 5px 11px;
-  border-radius: 20px;
-  font-variant-numeric: tabular-nums;
-}
-body .round-label b {
-  color: inherit;
-}
-body .control-panel {
-  border-block-start: 4px solid var(--active, #23364a);
-  background: #fffcf6;
-}
-body #roll:not(:disabled) {
-  background: linear-gradient(110deg, #23364a, #36536b);
-  box-shadow: 0 3px 8px #23364a26;
-}
 .play-jump {
   display: none;
 }
@@ -397,8 +530,27 @@ body #roll:not(:disabled) {
   body .board-footer .direction {
     display: none;
   }
-  body .board-footer,
   body .control-panel .section-label {
+    display: none;
+  }
+  body .control-panel > .play-jump {
+    float: right;
+  }
+  .roster-details > summary {
+    min-height: 44px;
+    padding: 13px 0;
+    line-height: 18px;
+  }
+  .online-playing .game-utilities #idea-library-open {
+    grid-column: 1 / -1;
+  }
+  .control-panel .game-utilities {
+    margin-top: 4px;
+  }
+  .control-panel .roster-details[open] + .game-utilities {
+    margin-top: 14px;
+  }
+  body .board-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -410,10 +562,8 @@ body #roll:not(:disabled) {
     justify-content: center;
     flex: none;
     min-height: 44px;
-    padding-inline: 12px;
-    border-radius: 10px;
-    color: #fffaf2;
-    background: #23364a;
+    padding-inline: 5px;
+    color: #284b66;
     text-decoration: none;
     font-weight: 600;
     line-height: 1.4;
@@ -448,10 +598,7 @@ body #roll:not(:disabled) {
     width: 60px;
     height: 60px;
   }
-  .turn-heading > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
+
   .header-right .help-button {
     white-space: nowrap;
   }
@@ -470,12 +617,7 @@ body #roll:not(:disabled) {
     display: none;
   }
   body .game-layout {
-    margin-top: 12px;
-  }
-
-  body .game-utilities #new-game,
-  body .game-utilities #idea-library-open {
-    grid-column: auto;
+    margin-top: 10px;
   }
 }
 #active-avatar {
@@ -487,18 +629,26 @@ body #roll:not(:disabled) {
   padding: 0;
   font-size: 20px;
 }
-#sound[aria-pressed='true'] {
+body .header-right #sound[aria-pressed='true'] {
   background: #e5f3ef;
   color: #215944;
   border-color: #80b09a;
 }
 @media (max-width: 374px) {
-  body .brand small,
-  body .brand-icon {
+  body .header-right .online-open .ui-icon {
     display: none;
   }
   body .header {
     gap: 4px;
     padding-inline: 9px;
+  }
+}
+
+@media (max-width: 340px) {
+  body .brand-icon {
+    display: none;
+  }
+  body .header-right #online-open {
+    padding-inline: 8px;
   }
 }

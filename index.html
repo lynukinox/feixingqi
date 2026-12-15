@@ -27,62 +27,70 @@
           </span>
         </a>
         <div class="header-right">
-          <button id="online-open" class="online-open">好友联机 ↗</button>
-          <span class="local-badge">
-            <i></i>
-            本地畅玩
-          </span>
+          <span class="local-badge">本地畅玩</span>
           <button class="icon-button" id="sound" aria-pressed="false" title="开启音效" aria-label="开启音效">
-            ♫
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h4l5-5v16l-5-5H3Z" />
+              <path class="muted" d="m16 9 6 6m0-6-6 6" />
+              <path class="audible" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+            </svg>
           </button>
-          <button class="help-button" id="rules">
-            玩法指南
-            <span>↗</span>
+          <button class="help-button" id="rules" aria-label="玩法指南">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1zm0 0v14" /></svg
+            ><span>玩法指南</span>
+          </button>
+          <button id="online-open" class="online-open">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.5" />
+              <path
+                d="M2 20v-2c0-3 3-5 7-5s7 2 7 5v2m0-15a3.5 3.5 0 0 1 0 6.7m2 2.5c2.6.7 4 2.3 4 5.8"
+              /></svg
+            ><span>好友联机</span>
           </button>
         </div>
       </header>
       <main>
         <section class="intro">
           <div>
-            <div class="eyebrow">
-              <span></span>
-              准备登机 · CLOUD HOP
-            </div>
-            <h1>
-              下一站，一起起飞
-              <span>。</span>
-            </h1>
-            <p>一张技能卡，一次漂亮反击。和好友开启新的航程。</p>
+            <h1>下一站，一起起飞<span>。</span></h1>
+            <p>掷出好运气，和朋友一起飞回终点。</p>
           </div>
-          <div class="intro-tag">
-            <span>✦</span>
-            2–4 人同行 · 好友实时对战
-          </div>
+          <div class="flight-scene" aria-hidden="true"></div>
         </section>
         <div class="game-layout">
           <section class="board-panel" id="play-board">
             <div class="board-toolbar">
-              <div>
-                <span class="live-dot"></span>
-                <strong>经典飞行棋盘</strong>
+              <div id="mode-label">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="2" />
+                  <rect x="14" y="3" width="7" height="7" rx="2" />
+                  <rect x="3" y="14" width="7" height="7" rx="2" />
+                  <rect x="14" y="14" width="7" height="7" rx="2" />
+                </svg>
+                <strong id="board-mode">经典模式</strong>
                 <span class="toolbar-divider"></span>
-                <span id="mode-label">人机对战 · 4 位飞行员</span>
+                <span id="mode-detail">人机对战 · 4 位飞行员</span>
               </div>
               <span class="round-label">
                 回合
                 <b id="turn">01</b>
               </span>
             </div>
+            <div class="room-tools"></div>
             <div class="team-summary" id="team-summary" hidden></div>
             <div id="table-hands" class="table-hands" aria-label="所有玩家的手牌数量" hidden></div>
             <div id="board" role="group" aria-label="飞行棋棋盘，可使用编号按钮操作"></div>
             <div class="board-footer">
               <span>
-                ✧
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8 16 2.5-5.5L16 8l-2.5 5.5z" />
+                </svg>
                 <span id="board-tip">准备好了，就掷出第一颗骰子</span>
               </span>
               <a class="play-jump" href="#play-controls">去操作 ↓</a>
-              <span class="direction">↻ 顺时针飞行</span>
+              <span class="direction">顺时针飞行 ↻</span>
             </div>
             <div class="board-legend" hidden>
               <span class="legend-shield">◇ 护盾 · 抵挡一次</span>
@@ -92,10 +100,7 @@
           </section>
           <aside>
             <section class="control-panel" id="play-controls">
-              <div class="section-label">
-                本次行动 · YOUR TURN
-                <a class="play-jump" href="#play-board">看棋盘 ↑</a>
-              </div>
+              <div class="section-label"><b>本次行动</b><small>YOUR TURN</small></div>
               <div class="turn-row">
                 <div class="turn-heading">
                   <span class="player-avatar" id="active-avatar">
@@ -112,8 +117,6 @@
                   </div>
                 </div>
                 <div class="dice-area">
-                  <div class="orbit orbit-one"></div>
-                  <div class="orbit orbit-two"></div>
                   <div id="dice" class="dice" role="img" aria-label="骰子：等待投掷">
                     <i></i>
                     <i></i>
@@ -129,32 +132,53 @@
                 </div>
               </div>
               <button id="roll" class="primary-button">
-                掷骰子
-                <span>↗</span>
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="4" />
+                  <path stroke-width="3.2" d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" /></svg
+                ><span>掷骰子</span>
               </button>
-              <div class="keyboard-tip">
-                按
-                <kbd>Space</kbd>
-                也可以掷骰子
-              </div>
+              <div class="keyboard-tip">按 <kbd>Space</kbd> 掷骰</div>
               <div id="piece-actions" class="piece-actions" aria-label="选择移动的飞机"></div>
               <div class="divider"></div>
+              <a class="play-jump" href="#play-board">看棋盘 ↑</a>
               <details class="roster-details" open>
                 <summary>飞行员名单与归航进度</summary>
                 <div class="players-title">
-                  <h3>飞行员名单</h3>
+                  <h3>
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="9" cy="8" r="3.5" />
+                      <path
+                        d="M2 20v-2c0-3 3-5 7-5s7 2 7 5v2m0-15a3.5 3.5 0 0 1 0 6.7m2 2.5c2.6.7 4 2.3 4 5.8"
+                      /></svg
+                    >飞行员名单
+                  </h3>
                   <span id="player-count">4 PLAYERS</span>
                 </div>
                 <div id="players"></div>
               </details>
               <nav class="game-utilities" aria-label="对局与创意">
                 <button id="new-game" class="secondary-button">
-                  <span>↻</span>
-                  开始新对局
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6" /></svg
+                  ><span>开始新对局</span>
                 </button>
-                <button class="secondary-button" id="history-open">对局记录 ↗</button>
-                <button class="secondary-button" id="idea-submit-open">提交创意 ↗</button>
-                <button class="secondary-button" id="idea-library-open">创意收藏 ↗</button>
+                <button class="secondary-button" id="history-open">
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6m3-3v5l3 2" /></svg
+                  >对局记录
+                </button>
+                <button class="secondary-button" id="idea-submit-open">
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M9 17h6c0-4 4-4 4-9A7 7 0 0 0 5 8c0 5 4 5 4 9Zm1 4h4m-2-4v-6m-2-1 2 2 2-2"
+                    /></svg
+                  >提交创意
+                </button>
+                <button class="secondary-button" id="idea-library-open">
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 3h12v18l-6-4-6 4z" /></svg
+                  >创意收藏
+                </button>
               </nav>
             </section>
             <section class="log-panel">
@@ -168,21 +192,31 @@
         </div>
         <section class="tips">
           <div>
-            <span class="tip-icon">⚄</span>
+            <span class="tip-icon"
+              ><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path stroke-width="3.2" d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" /></svg
+            ></span>
             <div>
               <h3>掷到 2、4、6，即可起飞</h3>
               <p>其中 6 点可额外投掷一次</p>
             </div>
           </div>
           <div>
-            <span class="tip-icon">↗</span>
+            <span class="tip-icon"
+              ><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m3 17 6-6 4 4 8-9m-7 0h7v7" /></svg
+            ></span>
             <div>
               <h3>同色跳跃，快人一步</h3>
               <p>落在同色格，向前跳 4 格</p>
             </div>
           </div>
           <div>
-            <span class="tip-icon">⚑</span>
+            <span class="tip-icon"
+              ><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0" /></svg
+            ></span>
             <div>
               <h3>达成归航目标，赢得胜利</h3>
               <p>标准局四架 · 快速局三架</p>

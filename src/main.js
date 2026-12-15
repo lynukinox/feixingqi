@@ -418,6 +418,10 @@ for (const dialog of document.querySelectorAll(
     if (clientX < left || clientX > right || clientY < top || clientY > bottom) dialog.close();
   });
 }
+function revealNewGame() {
+  const layout = $('.game-layout');
+  if (layout.getBoundingClientRect().top < 0) layout.scrollIntoView({ block: 'start' });
+}
 $('#setup-form').addEventListener('submit', (e) => {
   e.preventDefault();
   if (!localPool.valid()) return;
@@ -438,6 +442,7 @@ $('#setup-form').addEventListener('submit', (e) => {
   drawDie();
   $('#dice-caption').textContent = '好运正在等你';
   render();
+  revealNewGame();
   scheduleAI();
 });
 $('#play-again').addEventListener('click', () => {
@@ -511,6 +516,7 @@ async function applyRoom(room, epoch) {
   }
   if (animate && room.event?.kind === 'roll') sounds.dice();
   render();
+  if (animate && event?.kind === 'start') revealNewGame();
   if (animate) playEffects(room.event?.effects);
   if (room.state?.phase === 'won') {
     const winner = state.players.find((p) => p.id === state.winner);

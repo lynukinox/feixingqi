@@ -176,7 +176,7 @@ export function mountOnline({ apply, reset, refresh }) {
   roomSummary.type = 'button';
   roomSummary.hidden = true;
   roomSummary.setAttribute('aria-haspopup', 'dialog');
-  $('.board-toolbar').after(roomSummary);
+  $('.room-tools').prepend(roomSummary);
   roomSummary.onclick = () => showRoom();
   let roomDialogMatch = null;
   function showRoom() {
@@ -263,6 +263,7 @@ export function mountOnline({ apply, reset, refresh }) {
       });
     if (room?.code === next.code && room.host && room.host !== next.host)
       message(`${next.members.find((m) => m.id === next.host)?.name || '在线玩家'}成为新房主`);
+    if (next.event?.kind === 'start') $('#online-toast').hidden = true;
     room = next;
     leaving = false;
     apply(next, memberId, restored);
@@ -400,7 +401,7 @@ export function mountOnline({ apply, reset, refresh }) {
     const card = $('#room-card');
     card.hidden = !room;
     roomSummary.hidden = !room;
-    setText($('#online-open'), room ? '房间信息 ↗' : '好友联机 ↗');
+    setText($('#online-open span'), room ? '房间信息' : '好友联机');
     $('#room-create').disabled = pending;
     $('#room-join').disabled = pending;
     if (!room) {
@@ -677,7 +678,7 @@ export function mountOnline({ apply, reset, refresh }) {
       remember({ code: result.room.code, token: result.token, name });
       document.querySelectorAll('dialog[open]').forEach((d) => d.close());
       update(result.room);
-      message('已进入房间，邀请好友一起玩吧');
+      if (!result.room.state) message('已进入房间，邀请好友一起玩吧');
     } catch (e) {
       if (['ROOM_NOT_FOUND', 'SEAT_NOT_FOUND'].includes(e.code)) forgetSeat($('#room-code').value.trim());
       message(e.message);

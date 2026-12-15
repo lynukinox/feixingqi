@@ -13,6 +13,7 @@ try{
  for(let i=1;i<4;i++){await pages[i].locator('#room-code').fill(room.code);await pages[i].locator('#room-join').click();}
  await expect(a.locator('#room-start')).toBeEnabled();
  const hostId=room.members[0].id,guestId=room.members[1].id;
+ await a.locator('.room-management > summary').click();
  await a.locator('#swap-target').selectOption(guestId);await a.locator('#swap-request').click();
  await expect(pages[1].locator('[data-swap-decision="accept"]')).toBeVisible();
  await pages[1].locator('[data-swap-decision="accept"]').click();
@@ -20,6 +21,10 @@ try{
  await a.locator('#room-start').click();await expect(a.locator('#room-swap')).toHaveCount(0);
  for(const p of pages){await expect(p.locator('#mode-label')).toContainText('2v2');await expect(p.locator('#team-summary')).toContainText('黄绿队');}
  assert.deepEqual(room.state.players.map(p=>p.id),[0,1,2,3]);assert.equal(room.state.teamMode,true);
+ await expect(a.locator('.table-hand')).toHaveCount(4);
+ assert.equal(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await expect(a.locator('#board')).toBeInViewport({ratio:0.95});
+ await a.screenshot({path:'artifacts/day-team.png',fullPage:true});
  room.state.players[2].pieces=[56,56,56,56];room.state.winner=2;room.state.phase='won';await a.reload();
  await expect(a.locator('#win-title')).toHaveText('红蓝队获胜！');await a.locator('#play-again').click();
  // A page reload disconnects the host; the existing host migration rule may appoint another player.
