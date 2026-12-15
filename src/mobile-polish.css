@@ -1,36 +1,504 @@
 /* Shared controls: dark navy actions on the existing warm, light board surface. */
-:root{--button-ink:#23364a;--button-hover:#304d68;--button-muted:#526477;--button-text:#fffaf2}
-body :is(.primary-button,.secondary-button,.online-open,.help-button,.icon-button,.room-buttons button,.room-swap button,.host-transfer button,.rematch-ready button,.pool-actions button,.idea-list-heading button,#copy-invite,#signal-controls button,#target-hint button,#piece-actions button){background:var(--button-ink);color:var(--button-text);border:1px solid #23364a;border-radius:12px;min-height:44px;padding:10px 14px;font-size:12px;font-weight:600;line-height:1.5;box-shadow:0 3px 8px #23364a12;touch-action:manipulation;transition:background .15s ease,box-shadow .15s ease}
-body :is(.primary-button,.secondary-button,.online-open,.help-button,.room-buttons button,.room-swap button,.host-transfer button,.rematch-ready button,.pool-actions button,.idea-list-heading button,#copy-invite,#signal-controls button,#target-hint button,#piece-actions button):disabled{background:#dbe1e6;color:#526170;border-color:#cdd5dc;opacity:1;box-shadow:none;cursor:default}
-@media(hover:hover){body :is(.primary-button,.secondary-button,.online-open,.help-button,.room-buttons button,.room-swap button,.host-transfer button,.rematch-ready button,.pool-actions button,.idea-list-heading button,#copy-invite,#signal-controls button,#target-hint button,#piece-actions button):not(:disabled):hover{background:var(--button-hover);color:var(--button-text);border-color:var(--button-hover)}}
-body button:focus-visible,body summary:focus-visible{outline:3px solid #c79743;outline-offset:3px}
-body .close{width:44px;height:44px;padding:0;display:grid;place-items:center;right:9px;top:9px;background:#23364a;color:#fffaf2;border-radius:12px;font-size:25px;line-height:1;z-index:2}
-body dialog{overscroll-behavior:contain;scroll-padding-block:20px;padding-top:34px}
-body dialog h2{padding-right:40px}
-body #room-summary{background:#23364a;border-color:#23364a;color:#fffaf2;min-height:58px;box-shadow:0 4px 12px #23364a12}
-body #room-summary small{color:#d1dce6}body #room-summary strong{color:#ffe0ad}
-body .skill-card small.card-action{background:#23364a;color:#fffaf2;border:0;border-radius:6px;padding:5px 3px;margin-top:auto}
-body .skill-card:disabled small.card-action{background:#e0e6ea;color:#536576}
-.game-utilities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #e2e7eb}
-body .game-utilities>.secondary-button{margin:0;min-width:0;font-size:12px;letter-spacing:0}
-.game-utilities #new-game,.game-utilities #idea-library-open{grid-column:1/-1}
-body #piece-actions button{position:relative;border-bottom:3px solid var(--active);margin-top:6px}
-body .room-buttons{flex-wrap:wrap;gap:8px}body .room-buttons button{flex:1 1 auto}
-body .pool-actions{gap:8px;flex-wrap:wrap}
-@media(max-width:760px){
- body{padding-bottom:env(safe-area-inset-bottom,0px)}body main{margin:0;padding:0 10px 20px}body .header{height:auto;min-height:76px;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left));gap:10px;flex-wrap:wrap}
- body .header-right{gap:6px;margin-left:auto}body .header-right .online-open,body .header-right .help-button{padding:9px 11px;font-size:11px;min-height:44px}body .help-button span{display:none}
- body .brand{font-size:16px;letter-spacing:0;gap:7px}body .brand-icon{width:34px;height:34px}body .brand small{font-size:8px;letter-spacing:1.3px}
- body .intro{padding:20px 5px 19px}body .intro h1{font-size:27px;margin:9px 0}body .intro p{font-size:12px;line-height:1.65}
- body .game-layout{gap:12px}body .board-panel{border-radius:18px}body .board-toolbar{padding:14px 12px 8px;align-items:flex-start}body .board-toolbar>div{flex-wrap:wrap;gap:5px;min-width:0}body .board-toolbar #mode-label{flex-basis:100%;font-size:10px;line-height:1.5}body .toolbar-divider{display:none}
- body #board{width:calc(100% - 12px);margin:4px 6px 10px;border-radius:10px}body .board-footer{padding:0 12px 10px}body .board-legend{padding:0 12px 10px;font-size:10px}
- body .control-panel{padding:18px 15px;border-radius:18px}body .control-panel .turn-heading{padding-right:74px;min-height:76px;gap:9px}body .turn-heading h2{font-size:18px}body .turn-heading p{font-size:12px}body .dice-area{right:18px;top:43px}
- body #roll{min-height:50px;font-size:15px}body.online-playing #roll{position:static}body .piece-actions{gap:7px}body #piece-actions button{padding:10px 3px;font-size:12px;min-height:46px}
- body .skill-hand{gap:9px;padding:4px 3px 12px;scroll-padding:3px;overscroll-behavior-x:contain}body .skill-card{flex-basis:100px;min-height:136px}body .skill-hint{font-size:12px;line-height:1.7}
- body dialog,body #room-lobby-dialog,body #skill-ideas-dialog,body #history-dialog{width:min(520px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:26px 16px 20px;border-radius:20px;overflow:auto}
- body dialog h2{font-size:23px;line-height:1.4}body dialog input:not([type=checkbox]):not([type=radio]),body dialog textarea,body dialog select{font-size:16px!important;min-height:44px}body dialog summary{min-height:44px;align-content:center;line-height:1.6}
- body #room-lobby-dialog .room-card{padding:12px}body #room-lobby-dialog .room-buttons button{font-size:12px;min-height:44px}body .room-swap button{margin-bottom:6px}body .host-transfer{gap:8px}
- body .log-panel{padding:16px;border-radius:16px}body .tips{margin-top:14px;padding:16px;gap:14px}body footer{line-height:1.7;flex-wrap:wrap}
+:root {
+  --button-ink: #23364a;
+  --button-hover: #304d68;
+  --button-muted: #526477;
+  --button-text: #fffaf2;
 }
-@media(max-width:360px){body .header{gap:8px}body .brand{font-size:14px}body .brand-icon{width:30px;height:30px}body .header-right .online-open,body .header-right .help-button{padding:9px 8px;font-size:10px}body .table-hand{padding:8px 6px}body #piece-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){body button{transition:none}}
+body
+  :is(
+    .primary-button,
+    .secondary-button,
+    .online-open,
+    .help-button,
+    .icon-button,
+    .room-buttons button,
+    .room-swap button,
+    .host-transfer button,
+    .rematch-ready button,
+    .pool-actions button,
+    .idea-list-heading button,
+    #copy-invite,
+    #signal-controls button,
+    #target-hint button,
+    #piece-actions button
+  ) {
+  background: var(--button-ink);
+  color: var(--button-text);
+  border: 1px solid #23364a;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: 0 3px 8px #23364a12;
+  touch-action: manipulation;
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+body
+  :is(
+    .primary-button,
+    .secondary-button,
+    .online-open,
+    .help-button,
+    .room-buttons button,
+    .room-swap button,
+    .host-transfer button,
+    .rematch-ready button,
+    .pool-actions button,
+    .idea-list-heading button,
+    #copy-invite,
+    #signal-controls button,
+    #target-hint button,
+    #piece-actions button
+  ):disabled {
+  background: #dbe1e6;
+  color: #526170;
+  border-color: #cdd5dc;
+  opacity: 1;
+  box-shadow: none;
+  cursor: default;
+}
+@media (hover: hover) {
+  body
+    :is(
+      .primary-button,
+      .secondary-button,
+      .online-open,
+      .help-button,
+      .room-buttons button,
+      .room-swap button,
+      .host-transfer button,
+      .rematch-ready button,
+      .pool-actions button,
+      .idea-list-heading button,
+      #copy-invite,
+      #signal-controls button,
+      #target-hint button,
+      #piece-actions button
+    ):not(:disabled):hover {
+    background: var(--button-hover);
+    color: var(--button-text);
+    border-color: var(--button-hover);
+  }
+}
+body button:focus-visible,
+body summary:focus-visible {
+  outline: 3px solid #c79743;
+  outline-offset: 3px;
+}
+body .close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  right: 9px;
+  top: 9px;
+  background: #23364a;
+  color: #fffaf2;
+  border-radius: 12px;
+  font-size: 25px;
+  line-height: 1;
+  z-index: 2;
+}
+body dialog {
+  overscroll-behavior: contain;
+  scroll-padding-block: 20px;
+  padding-top: 34px;
+}
+body dialog h2 {
+  padding-right: 40px;
+}
+body #room-summary {
+  background: #23364a;
+  border-color: #23364a;
+  color: #fffaf2;
+  min-height: 58px;
+  box-shadow: 0 4px 12px #23364a12;
+}
+body #room-summary small {
+  color: #d1dce6;
+}
+body #room-summary strong {
+  color: #ffe0ad;
+}
+body .skill-card small.card-action {
+  background: #23364a;
+  color: #fffaf2;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 3px;
+  margin-top: auto;
+}
+body .skill-card:disabled small.card-action {
+  background: #e0e6ea;
+  color: #536576;
+}
+.game-utilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e7eb;
+}
+body .game-utilities > .secondary-button {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.game-utilities #new-game,
+.game-utilities #idea-library-open {
+  grid-column: 1/-1;
+}
+body #piece-actions button {
+  position: relative;
+  border-bottom: 3px solid var(--active);
+  margin-top: 6px;
+}
+body .room-buttons {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+body .room-buttons button {
+  flex: 1 1 auto;
+}
+body .pool-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  body main {
+    margin: 0;
+    padding: 0 10px 20px;
+  }
+  body .header {
+    height: auto;
+    min-height: 76px;
+    padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  body .header-right {
+    gap: 6px;
+    margin-left: auto;
+  }
+  body .header-right .online-open,
+  body .header-right .help-button {
+    padding: 9px 11px;
+    font-size: 11px;
+    min-height: 44px;
+  }
+  body .help-button span {
+    display: none;
+  }
+  body .brand {
+    font-size: 16px;
+    letter-spacing: 0;
+    gap: 7px;
+  }
+  body .brand-icon {
+    width: 34px;
+    height: 34px;
+  }
+  body .brand small {
+    font-size: 8px;
+    letter-spacing: 1.3px;
+  }
+  body .game-layout {
+    gap: 12px;
+  }
+  body .board-panel {
+    border-radius: 18px;
+  }
+  body .board-toolbar {
+    padding: 14px 12px 8px;
+    align-items: flex-start;
+  }
+  body .board-toolbar > div {
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+  }
+  body .board-toolbar #mode-label {
+    flex-basis: 100%;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  body .toolbar-divider {
+    display: none;
+  }
+  body #board {
+    width: calc(100% - 12px);
+    margin: 4px 6px 10px;
+    border-radius: 10px;
+  }
+  body .board-footer {
+    padding: 0 12px 10px;
+  }
+  body .board-legend {
+    padding: 0 12px 10px;
+    font-size: 10px;
+  }
+  body .control-panel {
+    padding: 18px 15px;
+    border-radius: 18px;
+  }
+  body .turn-heading h2 {
+    font-size: 18px;
+  }
+  body .turn-heading p {
+    font-size: 12px;
+  }
+  body #roll {
+    min-height: 50px;
+    font-size: 15px;
+  }
+  body .piece-actions {
+    gap: 7px;
+  }
+  body #piece-actions button {
+    padding: 10px 3px;
+    font-size: 12px;
+    min-height: 46px;
+  }
+  body .skill-hand {
+    gap: 9px;
+    padding: 4px 3px 12px;
+    scroll-padding: 3px;
+    overscroll-behavior-x: contain;
+  }
+  body .skill-card {
+    flex-basis: 100px;
+    min-height: 136px;
+  }
+  body .skill-hint {
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  body dialog,
+  body #room-lobby-dialog,
+  body #skill-ideas-dialog,
+  body #history-dialog {
+    width: min(520px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 26px 16px 20px;
+    border-radius: 20px;
+    overflow: auto;
+  }
+  body dialog h2 {
+    font-size: 23px;
+    line-height: 1.4;
+  }
+  body dialog input:not([type='checkbox']):not([type='radio']),
+  body dialog textarea,
+  body dialog select {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  body dialog summary {
+    min-height: 44px;
+    align-content: center;
+    line-height: 1.6;
+  }
+  body #room-lobby-dialog .room-card {
+    padding: 12px;
+  }
+  body #room-lobby-dialog .room-buttons button {
+    font-size: 12px;
+    min-height: 44px;
+  }
+  body .room-swap button {
+    margin-bottom: 6px;
+  }
+  body .host-transfer {
+    gap: 8px;
+  }
+  body .log-panel {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  body .tips {
+    margin-top: 14px;
+    padding: 16px;
+    gap: 14px;
+  }
+  body footer {
+    line-height: 1.7;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 360px) {
+  body .header {
+    gap: 8px;
+  }
+  body .brand {
+    font-size: 14px;
+  }
+  body .brand-icon {
+    width: 30px;
+    height: 30px;
+  }
+  body .header-right .online-open,
+  body .header-right .help-button {
+    padding: 9px 8px;
+    font-size: 10px;
+  }
+  body .table-hand {
+    padding: 8px 6px;
+  }
+  body #piece-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body button {
+    transition: none;
+  }
+}
+
+/* Keep the two play surfaces visually distinct, with the turn colour on the controls. */
+body .board-panel {
+  background: #fffdf8;
+  border: 1px solid #d8d8ce;
+  box-shadow: 0 8px 24px #2034490c;
+}
+body .board-toolbar .round-label {
+  color: #fffaf2;
+  background: #23364a;
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+body .round-label b {
+  color: inherit;
+}
+body .control-panel {
+  border-block-start: 4px solid var(--active, #23364a);
+  background: #fffcf6;
+}
+body #roll:not(:disabled) {
+  background: linear-gradient(110deg, #23364a, #36536b);
+  box-shadow: 0 3px 8px #23364a26;
+}
+.play-jump {
+  display: none;
+}
+@media (max-width: 760px) {
+  body .board-footer .direction {
+    display: none;
+  }
+  body .board-footer,
+  body .control-panel .section-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  body .play-jump {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 10px;
+    color: #fffaf2;
+    background: #23364a;
+    text-decoration: none;
+    font-weight: 600;
+    line-height: 1.4;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: normal;
+  }
+  body .play-jump:focus-visible {
+    outline: 3px solid #c79743;
+    outline-offset: 2px;
+  }
+  body #play-board,
+  body #play-controls {
+    scroll-margin-top: 8px;
+  }
+
+  .turn-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 60px;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .turn-row .turn-heading {
+    padding: 0;
+    margin: 0;
+    min-height: 70px;
+    gap: 9px;
+  }
+  .turn-row .dice-area {
+    position: static;
+    width: 60px;
+    height: 60px;
+  }
+  .turn-heading > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .header-right .help-button {
+    white-space: nowrap;
+  }
+  .header-right .icon-button {
+    flex-shrink: 0;
+  }
+
+  body .board-toolbar strong {
+    font-size: 13px;
+  }
+  body .board-footer {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  body .intro {
+    display: none;
+  }
+  body .game-layout {
+    margin-top: 12px;
+  }
+
+  body .game-utilities #new-game,
+  body .game-utilities #idea-library-open {
+    grid-column: auto;
+  }
+}
+#active-avatar {
+  background: var(--active);
+  flex-shrink: 0;
+}
+#sound {
+  width: 44px;
+  padding: 0;
+  font-size: 20px;
+}
+#sound[aria-pressed='true'] {
+  background: #e5f3ef;
+  color: #215944;
+  border-color: #80b09a;
+}
+@media (max-width: 374px) {
+  body .brand small,
+  body .brand-icon {
+    display: none;
+  }
+  body .header {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+}

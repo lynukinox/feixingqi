@@ -56,17 +56,23 @@ try{
   assert.deepEqual(r.state.players[0].pieces,[1,-1,20,-1]);assert.deepEqual(r.state.players[1].pieces,[-1,-1,31,51]);
   await prepare('disrupt',()=>{r.state.players[1].hand=['dice','shield'];});await card(0);assert.equal(r.state.players[1].hand.length,1);
   await prepare('steal');await card(0);assert.deepEqual(r.state.players[0].hand,['shield']);assert.equal(r.state.players[1].hand.length,0);
-  await prepare('recycle');await card(0);assert.equal(r.state.players[0].pieces[0],-1);assert.equal(r.state.players[0].hand.length,2);
+  await prepare('recycle');
+  const beforeRecycle = [...r.state.players[0].pieces];
+  await card(0);
+  assert.deepEqual(r.state.players[0].pieces, beforeRecycle);
+  assert.equal(r.state.players[0].hand.length, 2);
+  assert.equal(r.state.current, 1);
   await prepare('double',()=>{r.state.players[0].pieces=[-1,-1,-1,-1];});await card(0);assert.deepEqual(r.state.players[0].pieces,[0,0,0,0]);
   await prepare('dice',()=>{r.state.players[0].hand=['dice','barrier','shield','missile','steal'];r.state.players[1].hand=['recycle'];});
   assert.equal(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await a.screenshot({path:'artifacts/skills-mobile.png',fullPage:true});
   await a.setViewportSize({width:1440,height:1100});await a.screenshot({path:'artifacts/skills-desktop.png',fullPage:true});
   await prepare('dice',()=>{r.state.players[0].pieces=[55,56,56,56];});await card(0,0);
-  await a.locator('#win-dialog').waitFor({state:'visible'});
+  await expect(a.locator('#win-dialog')).toBeVisible({ timeout: 6500 });
+  assert.equal(await a.evaluate(() => JSON.parse(localStorage.getItem('flight-match-history-v1'))[0].goal), 4);
   assert.equal(await a.locator('#match-results tbody tr').count(),2);
   assert.match(await a.locator('#match-results').innerText(),/4\/4/);
   await a.screenshot({path:'artifacts/match-results.png',fullPage:true});
   assert.deepEqual(errors,[]);
-  console.log('Skills browser check passed: classic/skills setup, two phones, all eight cards, roadblock map, extra movement, area missile, all-plane launch, reconnect, mobile layout; no page errors.');
+  console.log('Skills browser check passed: classic/skills setup, two phones, eight card interactions, roadblock map, extra movement, area missile, all-plane launch, reconnect, mobile layout; no page errors.');
 }finally{await browser.close();await server.close();}

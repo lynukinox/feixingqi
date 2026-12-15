@@ -39,9 +39,9 @@ dialog{background:#fffcf7;border-color:#e3e4df;color:#30485f;border-radius:24px;
   main{margin:0;padding:0 12px 24px}.intro{padding:23px 5px 22px}h1{font-size:28px;margin:10px 0 8px;letter-spacing:-.8px}.intro .eyebrow{font-size:9px;letter-spacing:1.5px}.intro p{font-size:11px}.intro-tag{display:none}
   .game-layout{gap:14px}.board-panel{border-radius:20px}.board-toolbar{padding:14px 13px 10px}.board-toolbar>div{gap:5px}.board-toolbar strong{font-size:11px}.toolbar-divider{display:none}.board-toolbar #mode-label{font-size:9px}.round-label{font-size:9px;padding:5px 6px}
   .table-hands{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 11px 9px;gap:6px}.table-hand{padding:8px 10px;border-radius:10px}.table-hand>strong{font-size:20px}#board{width:calc(100% - 16px);margin:0 8px 10px;border-radius:12px}.board-footer{padding:0 13px 13px;font-size:10px}
-  .control-panel,.log-panel,.room-card{padding:18px;border-radius:20px}.turn-heading{margin:0 0 16px;padding-right:77px;min-height:52px}.turn-heading h2{font-size:18px}.turn-heading p{font-size:11px}.dice-area{top:44px;right:18px;width:65px;height:66px}.dice{width:54px;height:54px;padding:11px;gap:5px}.dice i{width:7px;height:7px}
+  .control-panel,.log-panel,.room-card{padding:18px;border-radius:20px}.turn-heading h2{font-size:18px}.turn-heading p{font-size:11px}.dice{width:54px;height:54px;padding:11px;gap:5px}.dice i{width:7px;height:7px}
   .skill-hand{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.skill-card{min-height:98px;padding:10px 8px}.skill-card strong{font-size:12px;letter-spacing:0}.skill-card small{font-size:9px}.skill-card>span{font-size:23px;height:29px}.skills-panel{margin-top:14px;padding-top:14px}.skill-hint{font-size:11px}
   .tips{padding:18px;margin-top:16px;gap:16px}.tips>div:not(:first-child){border:0}.tips h3{font-size:12px}.tips p{font-size:10px}footer{font-size:9px;line-height:1.8}
-  dialog{padding:25px 22px}dialog h2{font-size:24px}.online-playing #roll{background:#253f58;bottom:max(14px,env(safe-area-inset-bottom));box-shadow:0 0 0 8px #f4f3eff2,0 5px 22px #203c3330}.online-playing #roll:disabled{background:#8393a1}.online-playing .room-card{padding:14px 17px}
+  dialog{padding:25px 22px}dialog h2{font-size:24px}.online-playing .room-card{padding:14px 17px}
 }
 @media(prefers-reduced-motion:reduce){.skill-card:not(:disabled):hover{transform:none}}

@@ -1,5 +1,5 @@
 import {COLORS,standings,teamName,finishGoal,CARDS,matchSummary} from './engine.js';
-import {escapeHTML} from './online.js';
+import {escapeHTML} from './dom.js';
 
 export function mountFeedback(){
   const notices=document.createElement('div');notices.id='card-notices';notices.setAttribute('role','status');

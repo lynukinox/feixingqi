@@ -16,8 +16,9 @@ try{
  await expect(a.locator('[data-piece="0"]')).toBeVisible();const before=await a.locator('#board canvas').screenshot();await a.locator('[data-piece="0"]').click();
   await expect(a.locator('#action-hint')).toHaveText('1 号飞机准备出发…');
  await a.waitForTimeout(100);const moving=await a.locator('#board canvas').screenshot();
- assert.equal(r.state.players[0].pieces[0],0,'Server has not accepted the delayed move yet');
+ assert.equal(r.state.players[0].pieces[0],-1,'The plane stays in the hangar on the server until the delayed launch is accepted');
  assert.notDeepEqual(before,moving,'Plane starts moving before the server response');
+ await expect.poll(()=>r.state.players[0].pieces[0]).toBe(0);
  await expect(a.locator('#action-hint')).toBeHidden();await expect(a.locator('#status')).not.toHaveText('飞机正在航线上飞行');
  console.log('PASS: delayed network shows immediate roll/move feedback and retains unchanged seat elements.');
 }finally{await browser.close();await server.close();}

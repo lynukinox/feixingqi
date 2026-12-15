@@ -43,8 +43,22 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       const file=resolve(root,'.'+(path==='/'?'/index.html':path));
       if(!file.startsWith(root+sep)||!(await stat(file)).isFile())throw Error();
       const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.png':'image/png','.woff2':'font/woff2'};
-      res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':extname(file)==='.html'?'no-store':'public, max-age=300'});
-      res.end(req.method==='HEAD'?undefined:await readFile(file));
+      const hashedAsset=/^\/assets\/[\w.-]+-[\w-]{8}\.(js|css)$/.test(path);
+      const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':hashedAsset?'public, max-age=31536000, immutable':extname(file)==='.html'?'no-store':'public, max-age=300'};
+      let servedFile=file;
+      if(hashedAsset||path==='/board.svg'){
+        headers.Vary='Accept-Encoding';
+        const gzip=(req.headers['accept-encoding']||'').split(',').some(entry=>{
+          const [encoding,quality]=entry.trim().toLowerCase().split(/\s*;\s*/);
+          return encoding==='gzip'&&(!quality||Number(quality.replace(/^q=/,''))>0);
+        });
+        if(gzip&&(await stat(file+'.gz').catch(()=>null))?.isFile()){
+          servedFile=file+'.gz';headers['Content-Encoding']='gzip';
+        }
+      }
+      const content=req.method==='HEAD'?undefined:await readFile(servedFile);
+      res.writeHead(200,headers);
+      res.end(content);
     }catch{res.writeHead(404);res.end('Not found');}
   });
   const io=new Server(http,{transports:['websocket'],maxHttpBufferSize:8192,serveClient:false,allowRequest:(req,done)=>{

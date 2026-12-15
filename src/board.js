@@ -1,3 +1,4 @@
+import {piecePoint} from './board-position.js';
 import Phaser from 'phaser';
 import { planeSvg } from './plane-model.js';
 import {animateRoute,routeDuration} from './motion.js';
@@ -117,10 +118,8 @@ export class Board extends Phaser.Scene {
     state.players.forEach(player=>player.pieces.forEach((p,i)=>{
       const winning=state.phase==='won'&&player.id===state.winner&&i===state.winningPiece;
       const arrived=p===FINISH&&!winning;
-      const point=xy(position(player,arrived?-1:p,i));
-      const overlaps=winning?[]:player.pieces.flatMap((v,n)=>v===p&&p>=0&&!arrived?[n]:[]);
-      if(overlaps.length>1){const n=overlaps.indexOf(i);point.x+=(n%2-.5)*19;point.y+=(Math.floor(n/2)-.5)*19;}
-      const active=player.id===current.id&&legal.includes(i)&&!current.ai&&(controllableId===null||player.id===controllableId);
+      const point=xy(piecePoint(player,i,winning));
+      const active=player.id===activePlayer&&legal.includes(i);
       const tokenKey=`${player.id}:${i}`,old=previous.get(tokenKey);
       const appearance=JSON.stringify([point.x,point.y,arrived,active,player.shields?.[i],player.cruise?.[i]]);
       previous.delete(tokenKey);
