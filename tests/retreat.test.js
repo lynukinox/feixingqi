@@ -7,6 +7,7 @@ test('enemy can retreat out of home lane, capture by its own colour, and preserv
  const r=useCard(s,0,{target:1,piece:0},()=>0);
  assert.equal(s.players[1].pieces[0],49);assert.equal(s.players[2].pieces[0],-1);
  assert.equal(r.movement.captured.length,1);assert.equal(s.players[1].stats.captures,1);assert.equal(s.current,0);assert.equal(s.phase,'roll');assert.equal(s.turn,1);
+ assert.equal(s.players[0].stats.enemyKills,1);assert.equal(s.players[1].stats.enemyKills,0);
 });
 test('triple retreat consumes caster buff only, then jumps backwards four',()=>{
  const s=game();s.players[0].triple=true;s.players[1].triple=true;s.players[1].pieces[0]=54;

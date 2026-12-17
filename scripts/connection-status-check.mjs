@@ -16,6 +16,7 @@ try{
  await b.context().setOffline(false);
  await expect(b.locator('#connection-banner')).toContainText('已恢复操作',{timeout:15000});
  await expect(a.locator('.seat-connection').nth(1)).toHaveText('在线');
+ await b.locator('#room-summary').click();
  await b.locator('#room-leave').click();await b.locator('#room-leave').click();
  await expect(a.locator('.seat-connection').nth(1)).toHaveText('电脑接管');
  await a.screenshot({path:'artifacts/connection-status-mobile.png'});

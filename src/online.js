@@ -42,6 +42,12 @@ export function mountOnline({ apply, reset, refresh }) {
     connected = false,
     leaving = false;
   let pendingAction = '';
+  let serverOffset = 0;
+  const remaining = deadline => Math.max(0, Math.ceil((deadline - Date.now() - serverOffset) / 1000));
+  const countdown = document.createElement('small');
+  countdown.id = 'action-clock';
+  countdown.hidden = true;
+  $('#roll').append(countdown);
   async function ensureConnected() {
     connect();
     if (socket.connected) return;
@@ -121,7 +127,7 @@ export function mountOnline({ apply, reset, refresh }) {
         bot: '电脑接管',
         online: '在线',
         offline: member.reconnectUntil
-          ? `等待重连 ${Math.max(0, Math.ceil((member.reconnectUntil - Date.now()) / 1000))} 秒`
+          ? `等待重连 ${remaining(member.reconnectUntil)} 秒`
           : '暂时离线',
       }[status];
       if (label.textContent !== labelText) label.textContent = labelText;
@@ -169,6 +175,8 @@ export function mountOnline({ apply, reset, refresh }) {
   document.body.append(roomDialog);
   roomDialog.querySelector('.close').onclick = () => roomDialog.close();
   roomDialog.addEventListener('close', () => {
+    leaving = false;
+    setText($('#room-leave'), '离开');
     $('.control-panel').before($('#room-card'));
   });
   const roomSummary = document.createElement('button');
@@ -220,31 +228,19 @@ export function mountOnline({ apply, reset, refresh }) {
       $('#online-toast').hidden = true;
     }, 5000);
   }
-  function request(event, data, timeout = 8000) {
-    return new Promise((resolve, reject) => {
-      const active = socket;
-      if (!active?.connected) return reject(Error('网络未连接，正在重试，请稍后再试'));
-      let done = false;
-      const finish = (error, result) => {
-        if (done) return;
-        done = true;
-        active.off('disconnect', lost);
-        if (error) reject(error);
-        else resolve(result);
-      };
-      const lost = () => finish(Error('网络暂时中断，正在恢复连接'));
-      active.once('disconnect', lost);
-      active.timeout(timeout).emit(event, data, (error, result) => {
-        if (error) return finish(Error('连接超时，请等待重连后再试'));
-        if (!result?.ok) {
-          const failure = Error(result?.error || '操作失败');
-          failure.serverRejected = true;
-          failure.code = result?.code;
-          return finish(failure);
-        }
-        finish(null, result);
-      });
-    });
+  async function request(event, data, timeout = 8000) {
+    const active = socket;
+    if (!active?.connected) throw Error('网络未连接，正在重试，请稍后再试');
+    let result;
+    try {
+      result = await active.timeout(timeout).emitWithAck(event, data);
+    } catch {
+      throw Error(active.connected ? '连接超时，请稍后再试' : '网络暂时中断，正在恢复连接');
+    }
+    if (!result?.ok) {
+      throw Object.assign(Error(result?.error || '操作失败'), { serverRejected: true, code: result?.code });
+    }
+    return result;
   }
   function update(next, restored = false) {
     if (room?.code === next.code && next.revision <= room.revision && !restored) return;
@@ -256,7 +252,7 @@ export function mountOnline({ apply, reset, refresh }) {
       if (returned.length)
         recovered(`${returned.map((m) => (m.id === memberId ? '你' : m.name)).join('、')}已回来，已恢复操作`);
     }
-    if (next.state)
+    if (next.state?.phase === 'won')
       saveMatch(next.state, {
         online: true,
         playerId: next.state.players[next.members.findIndex((m) => m.id === memberId)]?.id,
@@ -264,9 +260,9 @@ export function mountOnline({ apply, reset, refresh }) {
     if (room?.code === next.code && room.host && room.host !== next.host)
       message(`${next.members.find((m) => m.id === next.host)?.name || '在线玩家'}成为新房主`);
     if (next.event?.kind === 'start') $('#online-toast').hidden = true;
+    if (next.serverTime) serverOffset = next.serverTime - Date.now();
     room = next;
-    leaving = false;
-    apply(next, memberId, restored);
+    apply(next, restored);
     draw();
     if (restored) ideas.refresh();
   }
@@ -291,8 +287,16 @@ export function mountOnline({ apply, reset, refresh }) {
       if (!previous) return;
       resuming = true;
       try {
-        const result = await request('join', previous, 3500);
-        if (epoch !== connectionEpoch || socket !== active) return;
+        const checking = connected && room?.code === previous.code && !!memberId;
+        const result = await request('join', checking ? { ...previous, revision: room.revision } : previous, 3500);
+        if (epoch !== connectionEpoch || socket !== active || saved()?.token !== previous.token) return;
+        if (result.unchanged) {
+          serverOffset = result.serverTime - Date.now();
+          tick();
+          return;
+        }
+        // Room pushes remain live while a healthy socket checks its revision.
+        if (checking && room && result.room.revision <= room.revision) return;
         memberId = result.memberId;
         remember({ ...previous, token: result.token });
         connected = true;
@@ -309,6 +313,7 @@ export function mountOnline({ apply, reset, refresh }) {
           reconnecting = false;
           connected = true;
           reset();
+          draw();
         } else if (!e.serverRejected && active.connected) {
           // A resumed tab may retain a dead transport: reopen it instead of retrying forever on that connection.
           connected = false;
@@ -317,11 +322,7 @@ export function mountOnline({ apply, reset, refresh }) {
         } else if (active.connected) resumeTimer = setTimeout(resume, 1200);
         message(e.message);
       } finally {
-        if (epoch === connectionEpoch) {
-          resuming = false;
-          draw();
-          refresh();
-        }
+        if (epoch === connectionEpoch) resuming = false;
       }
     }
     const wake = () => {
@@ -357,19 +358,10 @@ export function mountOnline({ apply, reset, refresh }) {
       refresh();
     });
     socket.on('room', (next) => {
-      if (!resuming && connected && memberId && (!room || next.code === room.code)) update(next);
+      if (connected && memberId && next.code === room?.code) update(next);
     });
     socket.on('signal', (event) => signals.show(event));
     socket.on('ideas', (data) => ideas.receive(data));
-    const closed = (text) => {
-      remember(null);
-      room = null;
-      memberId = null;
-      reset();
-      draw();
-      message(text);
-    };
-    socket.on('closed', (data) => closed(data.message));
     socket.on('replaced', () => {
       removeWake();
       connectionEpoch++;
@@ -386,17 +378,25 @@ export function mountOnline({ apply, reset, refresh }) {
       message('这个席位已在另一个页面登录');
     });
   }
+  function updateTransfer() {
+    const transfer = $('#host-transfer');
+    if (transfer) transfer.disabled = pending || !connected;
+  }
   let roomMarkupKey = null;
   let clockTimer;
+  let toolsKey;
   function draw() {
-    ideas.update();
-    signals.update(room, connected);
+    const context = [room?.code, room?.state?.matchId, room?.host, memberId, connected].join(':');
+    if (toolsKey !== context) {
+      toolsKey = context;
+      ideas.update();
+      signals.update(room, connected);
+    }
     drawConnection();
     winReady.hidden = room?.state?.phase !== 'won';
     winReady.disabled = pending || !connected;
-    winReady.textContent = room?.members.find((m) => m.id === memberId)?.ready
-      ? '已准备 · 返回房间'
-      : '准备好了 · 再来一局';
+    const mine = room?.members.find((m) => m.id === memberId);
+    setText(winReady, mine?.ready ? '已准备 · 返回房间' : '准备好了 · 再来一局');
     document.body.classList.toggle('online-playing', !!room?.state);
     const card = $('#room-card');
     card.hidden = !room;
@@ -405,6 +405,8 @@ export function mountOnline({ apply, reset, refresh }) {
     $('#room-create').disabled = pending;
     $('#room-join').disabled = pending;
     if (!room) {
+      countdown.hidden = true;
+      leaving = false;
       clearInterval(clockTimer);
       clockTimer = undefined;
       roomMarkupKey = null;
@@ -421,11 +423,9 @@ export function mountOnline({ apply, reset, refresh }) {
       won = room.state?.phase === 'won';
     const humans = room.members.filter((m) => !m.bot),
       readyCount = humans.filter((m) => m.ready).length;
-    const mine = room.members.find((m) => m.id === memberId);
     const summary = `<span><b>房间 ${room.code}</b><small>${room.teamMode ? teamName(mine?.color ?? 0) : '自由对战'} · ${room.rules === 'skills' ? `${(room.cardPool || CARD_KEYS).length} 种卡` : '经典模式'} · ${won ? `${readyCount}/${humans.length} 已准备` : waiting ? `${room.members.length}/4 人` : '对局中'}</small></span><strong>查看房间 ›</strong>`;
 
-    const transfer = card.querySelector('#host-transfer');
-    if (transfer) transfer.disabled = pending || !connected;
+    updateTransfer();
     const key = JSON.stringify([
       room.code,
       memberId,
@@ -446,6 +446,7 @@ export function mountOnline({ apply, reset, refresh }) {
       return;
     }
     roomMarkupKey = key;
+    leaving = false;
     roomSummary.innerHTML = summary;
     const sameRoom = card.dataset.code === room.code;
     const poolOpen = sameRoom && !!card.querySelector('.room-card-pool[open]'),
@@ -484,11 +485,9 @@ export function mountOnline({ apply, reset, refresh }) {
       }
     }
     if (won) {
-      const humans = room.members.filter((m) => !m.bot),
-        mine = room.members.find((m) => m.id === memberId);
       const panel = document.createElement('div');
       panel.className = 'rematch-ready';
-      panel.innerHTML = `<strong>再来一局 · ${humans.filter((m) => m.ready).length}/${humans.length} 人准备好了</strong><small>准备状态供房主参考，由房主决定何时开始。</small><button id="room-ready">${mine?.ready ? '取消准备' : '准备好了'}</button>`;
+      panel.innerHTML = `<strong>再来一局 · ${readyCount}/${humans.length} 人准备好了</strong><small>准备状态供房主参考，由房主决定何时开始。</small><button id="room-ready">${mine?.ready ? '取消准备' : '准备好了'}</button>`;
       card.querySelector('.room-buttons').before(panel);
       panel.querySelector('button').disabled = pending || !connected;
       panel.querySelector('button').onclick = () =>
@@ -613,36 +612,48 @@ export function mountOnline({ apply, reset, refresh }) {
     tick(false);
   }
   function tick(connection = true) {
-    if (connection) drawConnection();
+    if (connection && room?.members.some(m => m.reconnectUntil)) updateSeats();
+    const current = room?.members[room.state?.current];
+    const seconds = remaining(room?.deadline);
+    countdown.hidden = !connected || !room?.deadline || current?.bot;
+    if (!countdown.hidden) {
+      setText(countdown, (current?.reconnectUntil ? '重连 ' : '') + seconds + ' 秒');
+      countdown.classList.toggle('urgent', current?.id === memberId && seconds <= 5);
+    }
     const el = $('#turn-clock');
     if (el)
       setText(
         el,
         room?.deadline
-          ? `${room.members[room.state?.current]?.reconnectUntil ? '等待重连' : '本次操作剩余'} ${Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000))} 秒`
+          ? `${room.members[room.state?.current]?.reconnectUntil ? '等待重连' : '本次操作剩余'} ${seconds} 秒`
           : '',
       );
   }
   async function command(event, data = {}) {
     if (pending || !room || !connected) return;
     pending = true;
-    const response = request(event, { ...data, revision: room.revision });
+    const response = request(event, { ...data, revision: room.revision }, 5000);
     const text = {
       roll: '正在掷骰…',
       move: `${Number(data.piece) + 1} 号飞机准备出发…`,
       card: '正在使用技能卡…',
+      disrupt: '正在拆牌…',
       discard: '正在换牌…',
     }[event];
     pendingAction = text || '正在同步操作…';
     actionHint.hidden = !text;
     actionHint.textContent = text || '';
     document.querySelector('#board').classList.toggle('action-pending', !!text);
-    draw();
+    // Gameplay commands do not change the lobby, QR code, signals or idea list.
+    if (!text) draw();
+    else updateTransfer();
     refresh();
     try {
       await response;
       return true;
     } catch (e) {
+      // A timed-out action may already have been accepted. Reconnect without resending it.
+      if (!e.serverRejected && socket?.connected) socket.io.engine?.close();
       message(e.message);
       return false;
     } finally {
@@ -650,7 +661,8 @@ export function mountOnline({ apply, reset, refresh }) {
       pendingAction = '';
       actionHint.hidden = true;
       document.querySelector('#board').classList.remove('action-pending');
-      draw();
+      if (!text || room?.state?.phase === 'won') draw();
+      else updateTransfer();
       refresh();
     }
   }

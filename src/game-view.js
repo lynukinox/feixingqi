@@ -1,4 +1,4 @@
-import { COLORS, FINISH, NAMES, finishGoal, legalPieces, teamName } from './engine.js';
+import { COLORS, FINISH, NAMES, dragonFor, enemyKills, finishGoal, legalPieces, teamName } from './engine.js';
 import { escapeHTML, setText } from './dom.js';
 
 const planeIcon = document.querySelector('.brand-icon').innerHTML;
@@ -41,13 +41,15 @@ function actionFor(state, online, busy, onlineRoll, canMove) {
       : ['等待好友行动', '轮到好友操作，请稍候'];
   }
   if (player.ai) return ['等待电脑行动…', '正在酝酿好运…'];
+  if (state.phase === 'disrupt') return ['精准拆牌', '请选择要拆掉的对手手牌'];
   if (player.pendingCards.length) return ['请先选择弃牌', '手牌已满，请选择要弃掉的牌'];
   if (state.phase === 'choose')
-    return ['请先选择飞机', canMove ? '选择一架飞机，继续航程' : '暂时没有可以移动的飞机'];
+    return ['请先选择飞机', canMove ? '请选择要移动的飞机' : '暂时没有可以移动的飞机'];
   return ['掷骰子', '掷出 2、4、6 点，让飞机出发'];
 }
 
-function renderPlayers(state, current, goal, showCards) {
+function renderPlayers(state, current, goal, waiting) {
+  const showCards = state.rules === 'skills' && !waiting;
   const rows = state.players.map((p) => ({
     ...p,
     name: escapeHTML(p.name),
@@ -64,16 +66,21 @@ function renderPlayers(state, current, goal, showCards) {
       teams,
       [0, 1].map((id) => `<div><b>${teamName(id)}</b><span>${localTeam(id)}</span></div>`).join(''),
     );
-  legend.hidden = hands.hidden = !showCards;
+  legend.hidden = !showCards;
+  hands.hidden = waiting;
   setMarkup(
     hands,
-    showCards
+    !waiting
       ? rows
           .map(
             (p) => `
     <div data-seat="${p.id}" class="table-hand ${p.id === current ? 'active' : ''}" style="--seat-color:${COLORS[p.id]}">
       <i></i><span title="${p.name}">${p.name}${p.ai ? ' · AI' : ''}</span>
-      <strong aria-label="手牌 ${p.hand.length} 张">${p.hand.length}<small> 张卡</small></strong>
+      ${showCards ? `<strong aria-label="手牌 ${p.hand.length} 张">${p.hand.length}<small> 张卡</small></strong>` : ''}
+      <div class="seat-stats">
+        <span>打掉 <b>${enemyKills(p)}</b></span>
+        <span>坠机 <b>${p.stats?.destroyed ?? 0}</b></span>
+      </div>
     </div>`,
           )
           .join('')
@@ -153,12 +160,12 @@ export function renderGame(state, { online, busy, onlineRoll, logs }) {
       ? available
           .map(
             (i) =>
-              `<button data-piece="${i}">${planeIcon} ${i + 1} 号${player.pieces[i] < 0 ? '起飞' : '移动'}</button>`,
+              `<button data-piece="${i}">${planeIcon} ${i + 1} 号${dragonFor(state, player, i) ? '奶龙' : player.pieces[i] < 0 ? '起飞' : '移动'}</button>`,
           )
           .join('')
       : '',
   );
-  renderPlayers(state, player.id, goal, state.rules === 'skills' && !waiting);
+  renderPlayers(state, player.id, goal, waiting);
   document.querySelector('.log-panel').hidden = state.rules !== 'skills' || waiting;
   setMarkup(
     byId('log'),
@@ -171,4 +178,5 @@ export function renderGame(state, { online, busy, onlineRoll, logs }) {
       )
       .join('') || '<p class="skill-hint">尚无用卡记录，出牌后会显示在这里。</p>',
   );
+  return canChoose ? available : [];
 }

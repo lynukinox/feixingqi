@@ -1,0 +1,132 @@
+:root {
+  font: 14px/1.55 Inter, "Microsoft YaHei", sans-serif;
+  color: #203549;
+  background: #f4f6f5;
+  --green: #206958;
+  --muted: #607385;
+  --line: #dfe5e5;
+  --ink: #203549;
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, p, fieldset { margin: 0 }
+header { background: #fff; border-bottom: 1px solid var(--line) }
+.shell { max-width: 1440px; margin: auto; padding-inline: clamp(16px,4vw,64px) }
+.top { height: 70px; display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 16px }
+.top strong { font-size: 18px }
+.slash { color: #bdc6c9; font-weight: 400 }
+#connection { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 12px }
+#connection::before { content: ""; width: 8px; height: 8px; background: #d89942; border-radius: 50% }
+#connection.online::before { background: #278863 }
+main { display: grid; grid-template-columns: 274px minmax(0,1fr); gap: 30px; padding-block: 28px 64px; align-items: start }
+.panel, .kpi { background: white; border: 1px solid var(--line); border-radius: 16px; padding: 21px; box-shadow: 0 3px 8px #223a4503 }
+h2, .title-row, #running > div { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+h2 { font-size: 16px }
+small, .note, #meta, .selectors label { color: var(--muted); font-size: 12px; font-weight: 400 }
+button, input, select { font: inherit; color: inherit; background: white; border: 1px solid #d6dfdf; border-radius: 9px; padding: 9px 11px; min-width: 0 }
+button, select, summary { cursor: pointer }
+button { white-space: nowrap; font-size: 13px; font-weight: 600 }
+button:hover:enabled, select:hover:enabled { border-color: var(--green); color: var(--green) }
+button:disabled, fieldset:disabled { opacity: .55; cursor: default }
+input:focus-visible, button:focus-visible, select:focus-visible, .segments label:focus-within { outline: 3px solid #80baa9; outline-offset: 1px }
+input:not([type=checkbox],[type=radio]), select { width: 100% }
+fieldset { min-width: 0; padding: 0; border: 0 }
+fieldset > label, legend { display: block; font-size: 13px; font-weight: 600; margin: 17px 0 6px; padding: 0 }
+fieldset fieldset { margin-top: 17px }
+.segments, .choices, .presets, nav { display: flex; gap: 5px }
+.segments { background: #edf2f1; padding: 4px; border-radius: 10px }
+.segments label { position: relative; cursor: pointer; flex: 1; font-size: 13px; text-align: center; padding: 6px 0 }
+.segments input { position: absolute; opacity: 0 }
+.segments label:has(:checked) { background: white; color: var(--green); font-weight: 700; border-radius: 7px; box-shadow: 0 1px 4px #213f4221 }
+.choices button, .presets button { padding: 5px 7px; font-size: 12px; flex-shrink: 0 }
+.choices input { padding-inline: 7px; flex: 1 }
+input[type=checkbox] { margin: 0; accent-color: var(--green) }
+#pool { padding-top: 15px; border-top: 1px solid var(--line); margin-top: 17px }
+summary { font-size: 13px; font-weight: 600 }
+#pool-count { float: right }
+.presets { margin: 10px 0 }
+#cards { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; font-size: 12px }
+#cards label { display: flex; gap: 5px; align-items: center; cursor: pointer }
+.primary { margin-top: 22px; width: 100%; padding: 12px; color: white; font-size: 15px; background: var(--green); border-color: var(--green) }
+.primary:hover:enabled { background: #174d42; color: white }
+.note { margin-top: 12px; line-height: 1.7 }
+.workspace { min-width: 0 }
+.selectors { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.selectors label { min-width: 0 }
+.selectors select { margin-top: 5px; color: var(--ink); font-size: 13px; text-overflow: ellipsis }
+.title-row { margin: 22px 0 5px }
+h1 { font-size: clamp(20px,2vw,27px); line-height: 1.4; overflow-wrap: anywhere }
+#meta { line-height: 1.9; overflow-wrap: anywhere }
+#meta summary { font-weight: 400; font-size: 12px }
+#meta .reference { color: #995122 }
+nav { gap: 24px; margin: 12px 0 17px; border-bottom: 1px solid #d4dedb }
+nav button { border: 0; padding: 11px 0; border-radius: 0; background: transparent; font-size: 14px; color: var(--muted) }
+nav button[aria-pressed=true] { color: var(--green); box-shadow: 0 2px var(--green) }
+#content, .metrics, .charts { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr) }
+.metrics { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.kpi { padding: 16px; border-radius: 13px; color: var(--muted); font-size: 13px }
+.kpi b { color: var(--ink); display: block; margin-block: 5px 1px; font-size: clamp(24px,2vw,32px); font-weight: 650; line-height: 1.35 }
+.kpi:first-child { background: #1f594e; color: #dcefe9; border-color: #1f594e }
+.kpi:first-child b, .kpi:first-child small, .kpi:first-child .delta { color: white }
+.charts { grid-template-columns: 1.15fr 1fr }
+.charts > section, #content > section { min-width: 0 }
+.histogram { display: flex; gap: 4px; height: 172px; align-items: end; margin: 16px 0 8px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top,transparent 0 42px,#eff3f3 42px 43px) }
+.bin { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100% }
+.bar { flex: 1; max-width: 30px; position: relative; background: #358577; border-radius: 4px 4px 0 0 }
+.bar small { position: absolute; top: -21px; width: 100%; text-align: center; color: var(--ink); font-size: 11px }
+.baseline { background: #e5a164 !important }
+.axis, .seat-label, .pager { display: flex; justify-content: space-between; align-items: center; gap: 6px }
+.axis { color: var(--muted); font-size: 11px }
+.seat-label { margin: 14px 0 5px; font-size: 13px }
+.track { border-radius: 8px; background: #ecf0f1; height: 8px; position: relative }
+.track i { display: block; height: 100%; border-radius: inherit }
+.track::after { content: ""; position: absolute; inset: -3px auto -3px var(--fair); width: 1px; background: #445868 }
+.track.baseref { margin-top: 3px; height: 4px }
+.track.baseref::after { display: none }
+.scroll { overflow-x: auto; margin-top: 10px }
+table { border-collapse: collapse; font-size: 13px; width: 100%; white-space: nowrap; text-align: right }
+td, th { padding: 11px 10px; border-bottom: 1px solid #ecf0f1 }
+th { color: var(--muted); font-weight: 500; font-size: 12px; background: #f6f8f8 }
+td:first-child, th:first-child { text-align: left }
+td:first-child { font-weight: 600 }
+tr:last-child td { border: 0 }
+tbody tr:hover { background: #f8fbfa }
+.delta { color: #a35928; white-space: nowrap; font-size: 12px }
+td .delta { display: block }
+.pager { justify-content: flex-end; margin-top: 14px }
+td button, .pager button { font-size: 12px; padding: 5px 9px }
+h2 select { width: auto; font-size: 12px; font-weight: 400 }
+#notice, #running { margin-bottom: 16px }
+#notice { color: #983c23; background: #fff0e7; padding: 13px; border-radius: 10px }
+#empty { margin-top: 24px }
+#running { padding: 14px 20px; border-color: #adcec5 }
+#stop { color: #9b4529 }
+progress { width: 100%; accent-color: var(--green); height: 10px; margin: 7px 0 }
+@media(max-width:1100px){
+  .shell { padding-inline: 20px }
+  main { grid-template-columns: 248px minmax(0,1fr); gap: 18px }
+  .panel, .kpi { padding: 14px }
+  .metrics, .charts { gap: 9px }
+  .metrics { grid-template-columns: 1fr 1fr }
+  .charts { grid-template-columns: minmax(0,1fr) }
+}
+@media(max-width:760px){
+  .shell { padding-inline: 12px }
+  .top { height: 56px; gap: 7px; font-size: 14px }
+  .top strong { font-size: 15px }
+  main { display: flex; flex-direction: column; padding-top: 14px }
+  aside, .workspace { width: 100% }
+  #inputs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px 10px; align-items: end }
+  #inputs > * { grid-column: 1/-1 }
+  #inputs > label, #inputs > fieldset, #pool { margin: 6px 0 0 }
+  #inputs > label[for=games], #inputs > label[for=seed] { grid-row: 4 }
+  #inputs > label[for=games], #inputs > .choices { grid-column: 1 }
+  #inputs > label[for=seed], #inputs > #seed { grid-column: 2 }
+  .choices button { display: none }
+  .selectors { gap: 8px }
+  nav { gap: 16px }
+  #connection { font-size: 11px }
+  #content .panel { padding: 14px 12px }
+  .title-row { margin-top: 16px }
+}

@@ -15,6 +15,24 @@ try{
  const first=await b.locator('#board canvas').screenshot();await b.waitForTimeout(180);const second=await b.locator('#board canvas').screenshot();
  assert.notDeepEqual(first,second,'Board should move through intermediate frames');
  await expect(a.locator('#roll')).toBeEnabled();await expect(b.locator('#status')).not.toHaveText('飞机正在航线上飞行');
- assert.equal(r.state.players[0].pieces[0],9);assert.deepEqual(errors,[]);
+ assert.equal(r.state.players[0].pieces[0],9);
+ // A background tab must not finish a stale tween over the next selectable turn.
+ await a.locator('#roll').click();
+ await a.locator('[data-piece="0"]').click();
+ await expect(b.locator('#status')).toHaveText('飞机正在航线上飞行');
+ await b.evaluate(() => {
+   Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+   document.dispatchEvent(new Event('visibilitychange'));
+ });
+ assert.equal(await b.locator('#status').textContent(), '轮到好友操作，请稍候');
+ await a.locator('#roll').click();
+ await expect(a.locator('[data-piece="0"]')).toBeVisible();
+ await b.evaluate(() => {
+   delete document.hidden;
+   document.dispatchEvent(new Event('visibilitychange'));
+ });
+ await expect(b.locator('#roll')).toBeDisabled();
+ assert.equal(r.state.phase,'choose');
+ assert.deepEqual(errors,[]);
  console.log('PASS: both phone clients animate intermediate movement frames, lock actions during motion, and finish at the authoritative position.');
 }finally{await browser.close();await server.close();}

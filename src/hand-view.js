@@ -14,13 +14,15 @@ function createCard(kind) {
 
 export function mountHand(panel, open, discard) {
   panel.innerHTML = `
-    <div class="players-title"><h3></h3><span></span></div>
+    <div class="players-title"><h3><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 3 6l10-3 1 3"/><rect x="9" y="7" width="12" height="15" rx="2"/><path d="m15 11 2 3-2 3-2-3z"/></svg><b></b></h3><span></span></div>
     <p class="skill-hint"></p>
     <div class="skill-hand"></div>
     <p class="skill-empty" hidden>暂无手牌，归航或被撞毁可补卡。</p>
     <p class="skill-hint bomb-countdown" hidden></p>
-    <p class="skill-round"></p>
-    <button type="button" class="secondary-button" hidden>主动弃牌</button>`;
+    <div class="hand-footer">
+      <p class="skill-round"></p>
+      <button type="button" class="secondary-button" hidden>主动弃牌</button>
+    </div>`;
   const hand = panel.querySelector('.skill-hand');
   const toggle = panel.querySelector('button');
   const hint = panel.querySelector('.skill-hint');
@@ -68,10 +70,11 @@ export function mountHand(panel, open, discard) {
     const hidden = !online && owner.ai;
     const overflow = !hidden && owner.pendingCards.length > 0;
     const title = overflow ? owner.name + ' · 选择弃牌' : (online ? '我的' : owner.name + '的') + '技能卡';
-    setText(panel.querySelector('h3'), title);
+    setText(panel.querySelector('h3 b'), title);
     setText(panel.querySelector('.players-title span'), `${owner.hand.length} / ${HAND_LIMIT}`);
     panel.querySelector('.skill-empty').hidden = overflow || owner.hand.length > 0;
-    toggle.hidden = !canPlay || !owner.hand.length;
+    toggle.hidden = overflow || !canPlay || !owner.hand.length;
+    panel.classList.toggle('discarding', overflow);
     round.hidden = overflow;
     const ownBombs = state.bombs.filter((b) => b.owner === owner.id);
     bombs.hidden = overflow || !ownBombs.length;
@@ -116,6 +119,7 @@ export function mountHand(panel, open, discard) {
       };
     });
     function showCards() {
+      panel.classList.toggle('discarding', voluntary);
       setText(hint, voluntary ? '选择要弃掉的牌（不会补牌），点击取消可返回。' : guidance);
       setText(toggle, voluntary ? '取消弃牌' : '主动弃牌');
       updateCards(voluntary ? cards.map((card) => ({ ...card, disabled: false, label: '弃掉此卡' })) : cards);

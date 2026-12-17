@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {io} from 'socket.io-client';
 import {createGameServer} from '../server/index.js';
+import {HAND_LIMIT} from '../src/engine.js';
 
 async function fixture(t,options={}){
   const server=createGameServer(options),address=await server.listen(0),clients=[];
@@ -50,15 +51,37 @@ test('2v2 shares only teammate hand, keeps pending and enemies private, and prev
  assert.deepEqual(solo.players[2].hand,[null,null]);
 });
 
-test('summoned monster stays when no plane can use the die',async t=>{
+test('precision disrupt reveals only to its caster, survives reconnect and rejects stale choices',async t=>{
+ const {server,client}=await fixture(t,{turnMs:600000}),[a,b,c]=await Promise.all([client(),client(),client()]);
+ const made=await call(a,'create',{name:'甲',rules:'skills'}),r=server.rooms.get(made.room.code);
+ const second=await call(b,'join',{name:'乙',code:r.code}),third=await call(c,'join',{name:'丙',code:r.code});
+ await call(a,'start',{revision:r.revision});
+ r.state.players[0].hand=['disrupt'];r.state.players[1].hand=['bomb','shield','steal'];
+ assert.ok((await call(a,'card',{revision:r.revision,index:0,args:{target:1}})).ok);
+ for(const [socket,token] of [[b,second.token],[c,third.token],[a,made.token]]){
+   const {room}=await call(socket,'join',{code:r.code,token});
+   assert.deepEqual(room.state.disruptHand,socket===a?['bomb','shield','steal']:undefined);
+   if(socket!==b)assert.deepEqual(room.state.players[1].hand,[null,null,null]);
+ }
+ const data={revision:r.revision,index:1};
+ assert.equal((await call(c,'disrupt',data)).ok,false);
+ assert.equal((await call(a,'roll',data)).ok,false);
+ assert.ok((await call(a,'disrupt',data)).ok);
+ assert.equal((await call(a,'disrupt',data)).ok,false);
+ assert.deepEqual(r.state.players[1].hand,['bomb','steal']);assert.equal(r.state.phase,'roll');
+ assert.equal(a.room.state.disruptHand,undefined);
+});
+test('transformed plane remains selectable online and restores after two kills',async t=>{
  const {server,client}=await fixture(t,{rollDie:()=>1,turnMs:600000});const a=await client(),b=await client();
  const made=await call(a,'create',{name:'怪兽甲',rules:'skills'}),r=server.rooms.get(made.room.code);
  await call(b,'join',{name:'怪兽乙',code:r.code});await call(a,'start',{revision:r.revision});
  r.state.players[0].pieces=[5,-1,-1,-1];r.state.players[0].hand=['sacrifice'];r.state.players[1].pieces=[32,32,-1,-1];r.state.players[1].hand=[];
  assert.equal((await call(a,'card',{revision:r.revision,index:0,args:{piece:0}})).ok,true);
  assert.equal((await call(a,'roll',{revision:r.revision})).ok,true);
- assert.equal(r.state.monsters[0].cell,4);assert.equal(r.state.players[0].stats.captures,0);assert.equal(r.state.players[0].hand.length,0);assert.equal(r.state.current,1);
- assert.equal(r.event.effects.some(e=>e.kind==='monster-move'),false);
+ assert.equal(r.state.phase,'choose');assert.equal(r.state.monsters[0].piece,0);
+ assert.equal((await call(a,'move',{revision:r.revision,piece:0})).ok,true);
+ assert.equal(r.state.players[0].pieces[0],6);assert.equal(r.state.players[0].stats.captures,2);
+ assert.equal(r.state.players[0].hand.length,2);assert.equal(r.state.monsters.length,0);assert.equal(r.state.current,1);
 });
 
 test('disconnect grace protects action, cancels on return, and later hands seat to AI',async t=>{
@@ -121,7 +144,7 @@ test('steal stays private in broadcasts and logs and leaves timeout deadline int
   assert.equal((await call(a,'card',{revision:r.revision,index:0,args:{target:2}})).ok,true);await wait(15);
   assert.equal(r.deadline,deadline);assert.deepEqual(a.room.state.players[0].hand,['missile']);
   assert.deepEqual(b.room.state.players[0].hand,[null]);assert.deepEqual(a.room.state.players[1].hand,[null]);
-  assert.ok(!JSON.stringify(b.room.logs).includes('missile'));assert.deepEqual(b.room.state.players[1].hand,['shield']);
+  assert.ok(!JSON.stringify(b.room.cardLogs).includes('missile'));assert.deepEqual(b.room.state.players[1].hand,['shield']);
 });
 test('two devices synchronize; dice and turn ownership are authoritative; revisions reject duplicates',async t=>{
   const {server,client}=await fixture(t,{rollDie:()=>6});const a=await client(),b=await client();
@@ -206,12 +229,14 @@ test('pending rewards are private; only owner may discard, including out of turn
  const {server,client}=await fixture(t,{cardRandom:()=>0});const a=await client(),b=await client();
  const made=await call(a,'create',{name:'甲',rules:'skills'});await call(b,'join',{name:'乙',code:made.room.code});
  const r=server.rooms.get(made.room.code);await call(a,'start',{revision:r.revision});
- r.state.players[1].hand=Array(5).fill('dice');r.state.players[1].pendingCards=['shield','missile'];
- assert.equal((await call(a,'discard',{revision:r.revision,index:5})).ok,false);
+ r.state.players[1].hand=Array(HAND_LIMIT).fill('dice');r.state.players[1].pendingCards=['shield','missile'];
+ assert.equal((await call(a,'discard',{revision:r.revision,index:HAND_LIMIT})).ok,false);
  assert.equal((await call(b,'discard',{revision:r.revision,index:0})).ok,true);await wait(10);
  assert.deepEqual(a.room.state.players[1].pendingCards,[null]);assert.deepEqual(b.room.state.players[1].pendingCards,['missile']);
  assert.equal(r.state.current,0);assert.equal(r.state.players[1].hand.at(-1),'shield');
- const rev=r.revision;assert.equal((await call(b,'discard',{revision:rev,index:5})).ok,true);
+ const rev=r.revision;assert.equal((await call(b,'discard',{revision:rev,index:HAND_LIMIT})).ok,true);
+ assert.deepEqual(r.state.players[1].pendingCards,[]);
+ assert.equal(r.state.players[1].hand.at(-1),'shield');
  assert.equal((await call(b,'discard',{revision:rev,index:0})).ok,false);
 });
 
@@ -224,7 +249,7 @@ test('returning owner reclaims bot seat without changing board or allowing token
  assert.equal((await call(a,'join',{code:r.code,name:'甲'})).ok,false);
  const back=await call(a,'join',{code:r.code,token:made.token});assert.equal(back.ok,true);
  assert.equal(back.memberId,made.memberId);assert.equal(r.members[0].bot,false);assert.equal(r.state.players[0].ai,false);
- assert.equal(r.state.players[0].pieces[0],20);assert.ok(r.deadline-Date.now()>50000);
+ assert.equal(r.state.players[0].pieces[0],20);assert.ok(r.deadline-Date.now()>29000 && r.deadline-Date.now()<=30000);
  assert.equal((await call(a,'roll',{revision:r.revision})).ok,true);
 });
 
@@ -267,4 +292,45 @@ test('invalid saved seat never creates a duplicate member and missing rooms expo
  const bad=await call(b,'join',{code:r.code,name:'甲',token:'expired-token'});assert.equal(bad.ok,false);assert.equal(bad.code,'SEAT_NOT_FOUND');assert.equal(r.members.length,1);
  const missing=await call(b,'join',{code:'NOTHERE',token:'expired-token'});assert.equal(missing.code,'ROOM_NOT_FOUND');
  assert.equal((await call(b,'join',{code:r.code,name:'乙'})).ok,true);assert.equal(r.members.length,2);
+});
+
+test('wake on the same connection does not invalidate actions or replay another seat’s move', async t => {
+  const {server, client} = await fixture(t, {rollDie: () => 6});
+  const a = await client(), b = await client();
+  const made = await call(a, 'create', {name:'甲', rules:'skills'});
+  const code = made.room.code, r = server.rooms.get(code);
+  const joined = await call(b, 'join', {name:'乙', code});
+  assert.equal(b.room, undefined, 'join acknowledgement replaces the duplicate broadcast');
+  await call(a, 'start', {revision:r.revision});
+  const revision = r.revision, deadline = r.deadline;
+  const checked = await call(b, 'join', {code, token:joined.token, revision});
+  assert.equal(checked.unchanged, true);
+  assert.equal(checked.room, undefined);
+  assert.equal(r.revision, revision);
+  assert.equal(r.deadline, deadline);
+  assert.ok((await call(a, 'roll', {revision})).ok);
+  const current = await call(b, 'join', {code, token:joined.token, revision});
+  assert.equal(current.room.revision, revision + 1);
+  assert.equal(current.room.event, null);
+  assert.equal(current.room.state.die, 6);
+  assert.deepEqual(current.room.state.players[0].hand, [null,null]);
+});
+
+test('room updates carry only the visible history and keep the server state intact', async t => {
+  const {server, client} = await fixture(t);
+  const a = await client(), b = await client();
+  const made = await call(a, 'create', {name:'甲', rules:'skills'});
+  const code = made.room.code, r = server.rooms.get(code);
+  await call(b, 'join', {name:'乙', code});
+  await call(a, 'start', {revision:r.revision});
+  for (let i = 0; i < 6; i++) {
+    const player = r.state.players[r.state.current];
+    player.hand = ['recycle'];
+    assert.ok((await call(i % 2 ? b : a, 'card', {revision:r.revision, index:0})).ok);
+  }
+  const {room} = await call(a, 'join', {code, token:made.token});
+  assert.ok(r.state.notices.length > 4);
+  assert.deepEqual(room.state.notices, r.state.notices.slice(-4));
+  assert.equal(room.cardLogs.length, 4);
+  assert.ok(!('logs' in room));
 });

@@ -54,7 +54,9 @@ try{
   await a.screenshot({path:'artifacts/missile-targeting-mobile.png',fullPage:true});
   await a.getByRole('button',{name:'确认范围攻击',exact:true}).click();await finishCard();
   assert.deepEqual(r.state.players[0].pieces,[1,-1,20,-1]);assert.deepEqual(r.state.players[1].pieces,[-1,-1,31,51]);
-  await prepare('disrupt',()=>{r.state.players[1].hand=['dice','shield'];});await card(0);assert.equal(r.state.players[1].hand.length,1);
+  await prepare('disrupt',()=>{r.state.players[1].hand=['dice','shield'];});await card(0);
+  await a.locator('[data-remove-card="1"]').click();
+  await expect.poll(()=>r.state.players[1].hand).toEqual(['dice']);
   await prepare('steal');await card(0);assert.deepEqual(r.state.players[0].hand,['shield']);assert.equal(r.state.players[1].hand.length,0);
   await prepare('recycle');
   const beforeRecycle = [...r.state.players[0].pieces];

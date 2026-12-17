@@ -12,10 +12,8 @@ import {
   endTurn,
   legalPieces,
   chooseAI,
-  CARDS,
-  normalizeCardPool,
-  CARD_WEIGHTS,
   useCard,
+  resolveDisrupt,
   discardCard,
   autoDiscard,
   chooseAICard,
@@ -35,11 +33,12 @@ import { routeDuration } from './motion.js';
 import { sounds } from './sound.js';
 import { mountChampionshipPoint } from './championship-point.js';
 import './mobile-polish.css';
+import './polish.css';
+import { checkpoint, readCheckpoint, settingsOf } from './local-match.js';
+import { mountGuide } from './guide.js';
 
 const $ = (selector) => document.querySelector(selector);
-$('.skill-rule-list').innerHTML = Object.values(CARDS)
-  .map((card) => '<li><b>' + card.name + '</b>：' + card.description + '</li>')
-  .join('');
+const prepareGuide = mountGuide();
 let state = createState(),
   busy = false,
   generation = 0,
@@ -48,6 +47,15 @@ let state = createState(),
   online = null;
 let logs = [],
   refreshFrame = null;
+let localId = state.matchId, localActive = false;
+function showResume() {
+  const saved = readCheckpoint()?.state;
+  $('#continue-strip').hidden = !saved;
+  if (saved) {
+    const mode = saved.teamMode ? '双人局 2v2' : saved.rules === 'skills' ? '技能模式' : '经典模式';
+    $('#continue-detail').textContent = mode + ' · 第 ' + saved.turn + ' 回合 · ' + saved.players[saved.current].name;
+  }
+}
 const { scene } = mountBoard('board', selectPiece);
 const cardPlayback = mountCardPlayback();
 let playbackMatch = null;
@@ -56,25 +64,55 @@ const victoryFocus = mountVictoryFocus();
 let victoryTravelUntil = 0;
 const setupRules = $('#game-rules');
 const localPool = mountCardPool(setupRules, $('#setup-form .modal-note'), 'local-card-pool');
-setupRules.addEventListener('change', () => {
+function updateSetup() {
   const team = setupRules.value === 'skills2v2';
   $('#count').disabled = team;
   if (team) $('#count').value = '4';
+  const goal = $('#game-goal').value;
+  $('#setup-summary').textContent = team
+    ? '红蓝一队，黄绿一队。队内任一人归航 ' + goal + ' 架，全队获胜。'
+    : $('#count').value + ' 人各自为战，先归航 ' + goal + ' 架获胜。';
+  for (const button of document.querySelectorAll('[data-preset]')) {
+    const mode = button.dataset.preset;
+    const selected = mode === setupRules.value && $('#count').value === (mode === 'skills' ? '2' : '4')
+      && goal === (mode === 'classic' ? '4' : '3');
+    button.setAttribute('aria-pressed',String(selected));
+  }
+}
+$('#setup-form').addEventListener('change',updateSetup);
+$('#quick-settings').addEventListener('click',e=>{
+  const mode=e.target.dataset.preset;
+  if (!mode) return;
+  setupRules.value=mode;
+  $('#count').value=mode==='skills'?'2':'4';
+  $('#game-goal').value=mode==='classic'?'4':'3';
+  setupRules.dispatchEvent(new Event('change',{bubbles:true}));
 });
+updateSetup();
 const skills = mountSkills({
   getState: () => state,
   getOnline: () => online,
   isBusy: () => busy,
   play: playCard,
+  disrupt: async (index) => {
+    if (busy) return;
+    if (online?.room) {
+      if (online.canPlay()) await online.command('disrupt', { index });
+      return;
+    }
+    const result = resolveDisrupt(state, index);
+    if (!result) return;
+    const actor = state.players[state.current];
+    logCard(actor.name + result.text, actor.id);
+    render();
+  },
   discard: discardSelected,
 });
 const feedback = mountFeedback();
 mountHistory();
 let lastRoomRevision = null,
   lastRoomCode = null;
-let roomQueue = Promise.resolve(),
-  networkVisual = false,
-  networkEpoch = 0;
+let playingMove = null;
 let predictedMove = null;
 let onlineRoll = null;
 const roster = $('.roster-details');
@@ -113,11 +151,23 @@ function render() {
   renderGame(state, { online, busy, onlineRoll, logs });
   const room = online?.room;
   const viewer = room?.state ? state.players[room.members.findIndex((m) => m.id === online.memberId)] : null;
-  if (!networkVisual) scene.sync(state, room ? (online.canPlay() ? viewer.id : -1) : null);
+  if (!playingMove && !predictedMove) scene.sync(state, room ? (online.canPlay() ? viewer.id : -1) : null);
   if (room) online.updateSeats();
   skills.render(viewer);
   feedback.render(state);
-  if (!room) saveMatch(state);
+  if (!room && state.matchId===localId) {
+    if (!localActive && !$('#continue-strip').hidden) {
+      $('#roll span').textContent='继续上次对局';
+      $('#status').textContent='可恢复本机进度，或选择「开始新对局」';
+      $('#board-tip').textContent='上次对局已保存在本机';
+    }
+    saveMatch(state);
+    if (localActive && !busy) {
+      const saved = checkpoint(state,logs);
+      if (state.phase==='won') localActive=false;
+      $('#save-warning').hidden = saved || state.phase==='choose' && state.players[state.current].ai;
+    }
+  }
 }
 
 $('#piece-actions').addEventListener('click', (event) => {
@@ -127,7 +177,7 @@ $('#piece-actions').addEventListener('click', (event) => {
 function scheduleAI() {
   clearTimeout(timer);
   if (!busy && !online?.room && state.phase === 'roll' && state.players[state.current].ai)
-    timer = setTimeout(throwDie, 950);
+    timer = setTimeout(throwDie, 400);
 }
 async function discardSelected(id, index) {
   if (busy) return;
@@ -182,7 +232,7 @@ async function showResultOnce(
   if (state.matchId !== match || state.phase !== 'won' || state.winner !== winnerId) return;
   const winningPlayer = state.players.find((p) => p.id === winnerId);
   if (winningPlayer && Number.isInteger(state.winningPiece))
-    await victoryFocus.play(winningPlayer, state.winningPiece);
+    await victoryFocus.play(winningPlayer, state.winningPiece, state.teamMode);
   if (state.matchId !== match || state.phase !== 'won' || state.winner !== winnerId) return;
   $('#win-dialog').style.setProperty('--winner-color', COLORS[winnerId]);
   $('#win-dialog .win-art').innerHTML =
@@ -190,7 +240,8 @@ async function showResultOnce(
   $('#win-dialog .eyebrow').textContent = state.teamMode ? 'TEAM VICTORY · 团队冠军' : 'VICTORY · 荣耀归航';
   $('#win-title').textContent = title;
   $('#win-description').textContent = description;
-  $('#play-again').textContent = online?.room ? '返回房间 · 再来一局' : '再来一局 ↗';
+  $('#play-again').textContent = online?.room ? '返回房间 · 再来一局' : '原设置再来一局 ↗';
+  $('#change-settings').hidden = !!online?.room;
   if (!$('#win-dialog').open) $('#win-dialog').showModal();
 }
 function showCardWin() {
@@ -230,28 +281,32 @@ async function throwDie() {
     busy = true;
     dice.classList.add('rolling');
     $('#dice-caption').textContent = '正在掷骰…';
-    attempt.finished = delay(400).then(() => {
+    attempt.timer = setTimeout(() => {
       if (onlineRoll !== attempt) return;
       attempt.waiting = true;
       dice.classList.remove('rolling');
       $('#dice-caption').textContent = '等待点数…';
       drawDie(0);
       render();
-    });
+    }, 400);
     const accepted = await online.command('roll');
-    if (!accepted) {
-      await attempt.finished;
-      if (onlineRoll === attempt) {
-        onlineRoll = null;
-        busy = false;
-        drawDie(state.die || 6);
-        $('#dice-caption').textContent = '未完成掷骰，请重试';
-        render();
-      }
+    if (!accepted && onlineRoll === attempt) {
+      clearRoll();
+      busy = false;
+      drawDie(online.room?.lastDie || 6);
+      $('#dice-caption').textContent = '未完成掷骰，请重试';
+      render();
     }
     return;
   }
   if (busy || state.phase !== 'roll' || document.querySelector('dialog[open]')) return;
+  if (!localActive && state.matchId === localId) {
+    if (!$('#continue-strip').hidden) {
+      $('#continue-local').click();
+      return;
+    }
+    localActive = true;
+  }
   if (state.players[state.current].ai) {
     autoDiscard(state, state.players[state.current].id);
     // Bound AI deliberation; humans may keep playing any legal cards.
@@ -299,14 +354,14 @@ async function throwDie() {
   const player = state.players[state.current];
   if (!legalPieces(state).length) {
     render();
-    await delay(1100);
+    await delay(500);
     if (token === generation) finishTurn();
     return;
   }
   busy = false;
   render();
   if (player.ai) {
-    await delay(650);
+    await delay(250);
     if (token !== generation) return;
     selectPiece(chooseAI(state));
   }
@@ -319,21 +374,16 @@ async function selectPiece(piece) {
       player = state.players[state.current];
     const result = move(preview, piece, () => 0);
     if (!result) return;
-    const prediction = { player: player.id, piece, route: result.route, matchId: state.matchId };
+    const prediction = { player: player.id, piece, route: result.route };
     predictedMove = prediction;
     busy = true;
-    networkVisual = true;
     prediction.animation = scene.animate(player, piece, result.route, result.monsterMoves);
     render();
     const accepted = await online.command('move', { piece });
-    if (!accepted) {
-      await prediction.animation;
-      if (predictedMove === prediction) {
-        predictedMove = null;
-        networkVisual = false;
-        busy = false;
-        render();
-      }
+    if (!accepted && predictedMove === prediction) {
+      predictedMove = null;
+      busy = false;
+      render();
     }
     return;
   }
@@ -389,13 +439,7 @@ function openDialog(id) {
   $(id).showModal();
 }
 $('#rules').addEventListener('click', () => {
-  const pool = normalizeCardPool(state.cardPool),
-    total = pool.reduce((sum, kind) => sum + CARD_WEIGHTS[kind], 0);
-  $('#pool-probabilities').textContent =
-    `本局启用 ${pool.length} 种卡，可重复抽取：` +
-    pool
-      .map((kind) => CARDS[kind].name + '约 ' + ((CARD_WEIGHTS[kind] / total) * 100).toFixed(2) + '%')
-      .join('；');
+  prepareGuide(state);
   openDialog('#rules-dialog');
 });
 $('#new-game').addEventListener('click', () => openDialog('#setup-dialog'));
@@ -422,107 +466,150 @@ function revealNewGame() {
   const layout = $('.game-layout');
   if (layout.getBoundingClientRect().top < 0) layout.scrollIntoView({ block: 'start' });
 }
-$('#setup-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (!localPool.valid()) return;
+function startLocal(next, restoredLogs = [], resumed = false) {
+  if (online?.room) return;
   generation++;
   clearTimeout(timer);
+  state=next;
+  localId=state.matchId;
+  localActive=true;
+  logs=restoredLogs;
+  busy=false;
+  if (resumed) feedback.prime(state);
+  else feedback.reset();
+  $('#continue-strip').hidden=true;
+  $('#setup-dialog').close();
+  drawDie(state.die || 6);
+  $('#dice-caption').textContent = state.die ? state.die+' 点 · 请选择飞机' : resumed?'已恢复上次进度':'好运正在等你';
+  render();
+  revealNewGame();
+  scheduleAI();
+}
+$('#continue-local').onclick=()=>{
+  if (busy || online?.room) return;
+  const saved=readCheckpoint();
+  if (!saved) return showResume();
+  const config=settingsOf(saved.state);
+  setupRules.value=config.rules;
+  $('#game-goal').value=String(config.finishGoal);
+  $('#count').value=String(config.count);
+  $('#setup-form').elements.mode.value=config.mode;
+  localPool.set(config.cardPool);
+  updateSetup();
+  startLocal(saved.state,saved.logs,true);
+};
+$('#setup-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!localPool.valid() || online?.room) return;
   const data = new FormData(e.target);
-  feedback.reset();
-  state = createState({
+  startLocal(createState({
     mode: data.get('mode'),
     count: Number(data.get('count')),
     rules: data.get('rules'),
     finishGoal: Number(data.get('finishGoal')),
     cardPool: localPool.read(),
-  });
-  busy = false;
-  logs = [];
-  $('#setup-dialog').close();
-  drawDie();
-  $('#dice-caption').textContent = '好运正在等你';
-  render();
-  revealNewGame();
-  scheduleAI();
+  }));
 });
 $('#play-again').addEventListener('click', () => {
   $('#win-dialog').close();
   if (online?.room) online.showRoom();
-  else openDialog('#setup-dialog');
+  else startLocal(createState(settingsOf(state)));
 });
+$('#change-settings').onclick=()=>{
+  $('#win-dialog').close();
+  openDialog('#setup-dialog');
+};
+showResume();
 drawDie();
 render();
-async function applyRoom(room, epoch) {
-  if (epoch !== networkEpoch) return;
-  const rolling = onlineRoll;
-  if (rolling) {
-    await rolling.finished;
-    if (epoch !== networkEpoch) return;
-  }
-  const animate = lastRoomCode === room.code && lastRoomRevision !== null && room.revision > lastRoomRevision;
-  if (lastRoomCode !== room.code) feedback.reset();
+function clearRoll() {
+  clearTimeout(onlineRoll?.timer);
+  onlineRoll = null;
+  dice.classList.remove('rolling');
+}
+
+function clearPlayback() {
+  clearRoll();
+  predictedMove = playingMove = null;
+  busy = false;
+  cardPlayback.reset();
+}
+
+// Only a confirmed move can delay presentation. A newer snapshot supersedes it,
+// and an old tween may never commit state after a reconnect, exit or rematch.
+async function applyRoom(room, restored = false) {
+  $('#continue-strip').hidden = true;
+  $('#save-warning').hidden = true;
+  const event = room.event;
+  const sameRoom = lastRoomCode === room.code;
+  const newMatch = room.state?.matchId !== state.matchId;
+  const continuous = sameRoom && room.revision === lastRoomRevision + 1;
+  const catchUp = restored || document.hidden || !continuous || !!playingMove;
+  const animate = !catchUp && (!newMatch || event?.kind === 'start');
+  if (catchUp || newMatch) clearPlayback();
   lastRoomCode = room.code;
   lastRoomRevision = room.revision;
-  const event = room.event;
-  if (animate && event?.kind === 'move' && event.route?.length && scene.ready) {
-    const player = state.players.find((p) => p.id === event.player);
-    if (player) {
-      const prediction = predictedMove;
-      busy = true;
-      networkVisual = true;
-      render();
-      if (prediction) {
-        await prediction.animation;
-        if (epoch !== networkEpoch) return;
-      }
-      const matches =
-        prediction &&
-        prediction.matchId === room.state?.matchId &&
-        prediction.player === event.player &&
-        prediction.piece === event.piece &&
-        JSON.stringify(prediction.route) === JSON.stringify(event.route);
-      if (predictedMove === prediction) predictedMove = null;
-      if (!matches) {
-        // Restore the authoritative starting position before correcting a rejected preview.
-        if (prediction) scene.sync(state, -1);
-        await scene.animate(player, event.piece, event.route, event.monsterMoves);
-      }
-      networkVisual = false;
-      if (epoch !== networkEpoch) return;
-    }
-  }
-  if (predictedMove && predictedMove.matchId !== room.state?.matchId) {
-    predictedMove = null;
-    networkVisual = false;
-  }
-  if (
-    onlineRoll === rolling &&
-    (room.event?.kind === 'roll' || !room.state || room.state.matchId !== state.matchId)
-  )
-    onlineRoll = null;
   generation++;
   clearTimeout(timer);
+
+  if (event?.kind === 'roll') clearRoll();
+  if (event?.kind === 'move') {
+    const prediction = predictedMove;
+    predictedMove = null;
+    const player = state.players.find(p => p.id === event.player);
+    if (animate && player && event.route?.length && scene.ready) {
+      const matches = prediction && prediction.player === event.player && prediction.piece === event.piece
+        && prediction.route.length === event.route.length
+        && prediction.route.every((step, i) => step === event.route[i]);
+      playingMove = room;
+      busy = true;
+      try {
+        if (matches) await prediction.animation;
+        else {
+          if (prediction) scene.sync(state, -1);
+          render();
+          await scene.animate(player, event.piece, event.route, event.monsterMoves);
+        }
+      } catch (error) {
+        console.error('无法播放移动动画', error);
+      }
+      if (playingMove !== room) return;
+      playingMove = null;
+    }
+  }
+
   busy = !!predictedMove || !!onlineRoll;
-  dice.classList.remove('rolling');
   state = room.state || createState({ mode: 'local', count: Math.max(2, room.members.length) });
-  if (!animate && room.state && room.event?.kind !== 'start') {
+  if (!animate && room.state) {
     feedback.prime(state);
     championshipPoint.prime(state);
-  }
+  } else if (newMatch) feedback.reset();
   logs = room.cardLogs;
-  if (room.lastDie && !onlineRoll) {
-    drawDie(room.lastDie);
-    $('#dice-caption').textContent = `${room.lastDie} 点 · 所有人同步`;
+  if (!onlineRoll && (room.lastDie || newMatch || catchUp)) {
+    drawDie(room.lastDie || 6);
+    $('#dice-caption').textContent = room.lastDie ? room.lastDie + ' 点 · 所有人同步' : '等待首次掷骰';
   }
-  if (animate && room.event?.kind === 'roll') sounds.dice();
+  if (animate && event?.kind === 'roll') {
+    sounds.dice();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      dice.animate([{transform: 'rotate(12deg) scale(.9)'}, {transform: 'rotate(-9deg) scale(1)'}],
+        {duration: 180, easing: 'ease-out'});
+    }
+  }
   render();
   if (animate && event?.kind === 'start') revealNewGame();
-  if (animate) playEffects(room.event?.effects);
+  if (animate && event) playEffects(event.effects);
   if (room.state?.phase === 'won') {
-    const winner = state.players.find((p) => p.id === state.winner);
-    showResultOnce(`${winner.name}获胜！`, `已归航 ${finishGoal(state)} 架！房主可在房间中再开一局。`);
+    const winner = state.players.find(p => p.id === state.winner);
+    showResultOnce(winner.name + '获胜！', '已归航 ' + finishGoal(state) + ' 架！房主可在房间中再开一局。');
   } else if ($('#win-dialog').open) $('#win-dialog').close();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || !online?.room) return;
+  if (playingMove || predictedMove) void applyRoom(online.room, true);
+  else cardPlayback.reset();
+});
 
 function refreshOnline() {
   if (refreshFrame !== null) return;
@@ -532,41 +619,22 @@ function refreshOnline() {
   });
 }
 online = mountOnline({
-  apply(room, _memberId, restored = false) {
-    const epoch = networkEpoch;
-    roomQueue = roomQueue
-      .then(() => {
-        if (restored && epoch === networkEpoch) {
-          lastRoomRevision = null;
-          onlineRoll = null;
-          predictedMove = null;
-          networkVisual = false;
-          busy = false;
-        }
-        return applyRoom(room, epoch);
-      })
-      .catch((error) => {
-        console.error('Room animation failed', error);
-        networkVisual = false;
-        busy = false;
-        render();
-      });
-  },
+  apply: applyRoom,
   reset() {
-    networkEpoch++;
-    onlineRoll = null;
-    predictedMove = null;
-    networkVisual = false;
+    clearPlayback();
     feedback.reset();
     lastRoomCode = null;
     lastRoomRevision = null;
     generation++;
     clearTimeout(timer);
-    busy = false;
     state = createState();
+    localId=state.matchId;
+    localActive=false;
+    showResume();
     logs = [];
     if ($('#win-dialog').open) $('#win-dialog').close();
     drawDie();
+    $('#dice-caption').textContent = '好运正在等你';
     render();
   },
   refresh: refreshOnline,

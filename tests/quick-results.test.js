@@ -23,9 +23,28 @@ test('fixed and retreat kills count for card caster, including retreating an ene
   const s=game(),p=s.players[0];p.hand=[kind];p.pieces[0]=kind==='dice'?1:8;s.players[2].pieces[0]=30;
   useCard(s,0,kind==='dice'?{piece:0,value:3}:{target:0,piece:0},()=>0);
   assert.equal(p.stats.skillKills[kind],1);
+  assert.equal(p.stats.enemyKills,1);
  }
  const s=game();s.players[0].hand=['retreat'];s.players[0].pieces[0]=4;s.players[2].pieces[0]=34;
  useCard(s,0,{target:2,piece:0},()=>0);assert.equal(s.players[0].stats.skillKills.retreat,1);assert.equal(s.players[2].stats.skillKills.retreat,undefined);
+ assert.equal(s.players[0].stats.destroyed,1);
+ assert.ok(s.players.every(p=>p.stats.enemyKills===0));
+});
+test('ordinary and skill kills share one tally, excluding shields and team damage',()=>{
+ const s=game({rules:'skills2v2'}),[actor,enemy,ally]=s.players;
+ actor.hand=['missile'];
+ actor.pieces[0]=29;
+ enemy.pieces=[16,17,20,-1];
+ enemy.shields[1]=true;
+ ally.pieces[0]=3;
+ useCard(s,0,{piece:0},()=>0);
+ assert.equal(actor.stats.enemyKills,1);
+ assert.equal(ally.stats.destroyed,1);
+ assert.equal(enemy.stats.destroyed,1);
+ roll(s,4);
+ move(s,0,()=>0);
+ assert.equal(actor.stats.enemyKills,2);
+ assert.equal(enemy.stats.destroyed,2);
 });
 test('missile totals include friendly fire, omit shields and walls; ordinary captures are not skill kills',()=>{
  const s=game(),p=s.players[0];p.hand=['missile'];p.pieces=[1,2,-1,-1];s.players[2].pieces=[27,28,-1,-1];s.players[2].shields[0]=true;s.barriers=[3];
@@ -35,7 +54,12 @@ test('missile totals include friendly fire, omit shields and walls; ordinary cap
 test('wall attributes damage to placer, while monster and delayed bomb retain their owners',()=>{
  const s=game();s.players[0].hand=['barrier'];useCard(s,0,{cell:1},()=>0);s.current=2;s.players[2].pieces[0]=27;roll(s,1);move(s,0,()=>0);
  assert.equal(s.players[0].stats.skillKills.barrier,1);assert.equal(s.barrierOwners[1],undefined);
+ assert.equal(s.players[0].stats.enemyKills,1);
+ assert.equal(s.players[2].stats.destroyed,1);
  const m=game();m.monsters=[{owner:1,cell:0,kills:0}];m.players[0].pieces[0]=2;advanceMonsters(m,1,1,()=>0);assert.equal(m.players[1].stats.skillKills.sacrifice,1);
  m.bombs=[{id:'stat',owner:2,cell:5,remaining:1}];m.players[0].pieces[0]=6;m.current=2;m.phase='moving';m.die=1;endTurn(m,()=>0);
  assert.equal(m.players[2].stats.skillKills.bomb,1);assert.equal(matchSummary(m).skillKills.sacrifice,1);assert.equal(matchSummary(m).skillKills.bomb,1);
+ assert.equal(m.players[1].stats.enemyKills,1);
+ assert.equal(m.players[2].stats.enemyKills,1);
+ assert.equal(m.players[0].stats.destroyed,2);
 });

@@ -31,3 +31,45 @@
 .result-skill-stats p{font-size:10px;line-height:1.5;color:#7c856c;margin:0 0 9px}
 .result-skill-stats>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .result-skill-stats>div>span{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:#f3f5ed;border-radius:7px;font-size:11px;color:#65735d}
+.victory-focus::before {
+  content:""; position:absolute; left:var(--focus-x); top:var(--focus-y);
+  width:105%; aspect-ratio:1; transform:translate(-50%,-50%);
+  background:repeating-conic-gradient(#ffde841f 0deg 8deg,transparent 9deg 22.5deg);
+  mask-image:radial-gradient(#000 12%,transparent 70%);
+}
+.victory-focus .victory-plane strong {
+  background:linear-gradient(#304965,#1a3049);
+  border:1px solid #eec56b; color:#ffedbc;
+}
+.victory-focus .victory-piece {
+  font-weight:700; text-shadow:0 1px 4px #10243d,0 0 6px #10243d;
+}
+.victory-name {
+  position:absolute; top:9%; left:50%; transform:translateX(-50%);
+  max-width:86%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  padding:1.1cqw 4cqw; font-size:clamp(16px,4.5cqw,36px); font-weight:800;
+  letter-spacing:.15em; color:#fff1bf; text-shadow:0 2px 5px #14263d;
+  border-block:1px solid #efd17caa;
+  background:linear-gradient(90deg,transparent,#142e49cc 20% 80%,transparent);
+}
+.victory-streamers { position:absolute; inset:0; overflow:hidden; }
+.victory-streamers i {
+  position:absolute; top:-4%; width:1.1%; height:2.5%; border-radius:1px;
+  animation:victory-fall linear both;
+}
+@keyframes victory-fall {
+  from { transform:translate(0,0) rotate(0); }
+  to { transform:translate(var(--drift),110cqw) rotate(550deg) rotateX(540deg); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .victory-name { animation:champion-in .38s .38s ease-out both; }
+  .victory-focus::before { animation:champion-rays 2.1s ease-out both; }
+}
+@keyframes champion-in {
+  from { opacity:0; transform:translate(-50%,-30%); }
+  to { opacity:1; transform:translate(-50%,0); }
+}
+@keyframes champion-rays {
+  from { transform:translate(-50%,-50%) scale(.4) rotate(-20deg); }
+  to { transform:translate(-50%,-50%) scale(1.15) rotate(12deg); }
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>平衡分析 · 云端飞行棋</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell top">
+      <img src="/favicon.svg" width="34" height="34" alt="">
+      <strong>云端飞行棋</strong><span class="slash">/</span>平衡分析
+      <span id="connection">连接中</span>
+    </div>
+  </header>
+  <main class="shell">
+    <aside>
+      <form id="settings" class="panel">
+        <h2>模拟设置 <small>AI 对战</small></h2>
+        <fieldset id="inputs">
+          <label for="rules">玩法</label>
+          <select id="rules">
+            <option value="skills">技能 · 自由对战</option>
+            <option value="skills2v2" selected>双人局 · 2v2 组队</option>
+            <option value="classic">经典模式</option>
+          </select>
+          <label id="player-count">对局人数
+            <select id="count">
+              <option value="2">单挑 · 1 对 1</option>
+              <option value="4">四人</option>
+            </select>
+          </label>
+          <fieldset>
+            <legend>归航目标</legend>
+            <div class="segments">
+              <label><input type="radio" name="goal" value="3" checked>快速 · 3 架</label>
+              <label><input type="radio" name="goal" value="4">标准 · 4 架</label>
+            </div>
+          </fieldset>
+          <label for="games">模拟局数</label>
+          <div class="choices">
+            <input id="games" type="number" min="1" max="1000" value="100" required>
+            <button type="button" data-games="100">100</button>
+            <button type="button" data-games="500">500</button>
+            <button type="button" data-games="1000">1000</button>
+          </div>
+          <label for="seed">起始种子</label>
+          <input id="seed" type="number" min="0" max="4294967295" value="141" required>
+          <details id="pool">
+            <summary>自定义卡池 <small id="pool-count"></small></summary>
+            <div class="presets">
+              <button type="button" id="all">全选</button>
+              <button type="button" id="lean">精简 6 张</button>
+              <button type="button" id="clear">清空</button>
+            </div>
+            <div id="cards"></div>
+          </details>
+          <label id="missile-setting">导弹抽取权重（仅模拟）
+            <select id="missile-weight">
+              <option value="10">10（现行）</option>
+              <option value="7.5">7.5</option>
+              <option value="5">5</option>
+            </select>
+          </label>
+          <label id="reward-test"><input type="checkbox" id="no-reward"> 模拟取消普通撞机奖励</label>
+          <label for="label">报告名称</label>
+          <input id="label" maxlength="40" placeholder="选填，默认按配置命名">
+        </fieldset>
+        <button id="start" class="primary" disabled>开始模拟</button>
+        <p class="note">结果自动保存在本机。对比实验时，建议使用相同的起始种子和局数。</p>
+      </form>
+    </aside>
+    <section class="workspace">
+      <div id="notice" role="alert" hidden></div>
+      <div id="running" class="panel" hidden>
+        <div><strong id="progress-label"></strong><button id="stop">停止模拟</button></div>
+        <progress id="progress"></progress>
+        <small id="eta"></small>
+      </div>
+      <div class="selectors">
+        <label>查看报告<select id="history" aria-label="查看报告"></select></label>
+        <label>对比基准<select id="compare" aria-label="对比基准"></select></label>
+      </div>
+      <div id="empty" class="panel" hidden>选择玩法并开始模拟，完成第一局后即可查看统计。</div>
+      <section id="report" hidden>
+        <div class="title-row">
+          <h1 id="title"></h1>
+          <button id="copy">套用参数</button>
+        </div>
+        <div id="meta"></div>
+        <nav aria-label="报告内容">
+          <button data-page="overview" aria-pressed="true">对局概览</button>
+          <button data-page="skills" aria-pressed="false">技能分析</button>
+          <button data-page="matches" aria-pressed="false">异常与明细</button>
+        </nav>
+        <div id="content"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

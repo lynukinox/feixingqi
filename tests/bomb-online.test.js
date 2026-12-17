@@ -10,8 +10,13 @@ for(const action of ['roll','move','card'])test(`bomb expiry is included in auth
  async function connect(){const c=io(`http://127.0.0.1:${address.port}`,{transports:['websocket'],forceNew:true});clients.push(c);await new Promise((resolve,reject)=>{c.once('connect',resolve);c.once('connect_error',reject);});return c;}
  const a=await connect(),b=await connect(),made=await call(a,'create',{name:'炸弹甲',rules:'skills'}),r=server.rooms.get(made.room.code);
  await call(b,'join',{name:'炸弹乙',code:r.code});await call(a,'start',{revision:r.revision});
+ r.state.players[0].pieces[0]=4;r.state.players[0].hand=['bomb'];
+ const place=cell=>call(a,'card',{revision:r.revision,index:0,args:{cell}});
+ assert.equal((await place(7)).ok,false);
+ assert.equal((await place(0)).ok,true);
+ assert.equal(r.state.bombs[0].remaining,2);
  r.state.players[0].pieces=action==='move'?[10,-1,-1,-1]:[-1,-1,-1,-1];r.state.players[0].hand=action==='card'?['recycle']:[];
- r.state.players[1].pieces=[27,-1,-1,-1];r.state.players[1].hand=[];r.state.bombs=[{id:'network-bomb',owner:0,cell:0,remaining:1}];
+ r.state.players[1].pieces=[27,-1,-1,-1];r.state.players[1].hand=[];r.state.bombs[0].remaining=1;
  if(action==='move')assert.equal((await call(a,'roll',{revision:r.revision})).ok,true);
  const result=await call(a,action,{revision:r.revision,...(action==='move'?{piece:0}:action==='card'?{index:0,args:{}}:{})});
  assert.equal(result.ok,true);assert.equal(r.event.kind,action);assert.equal(r.event.effects.filter(e=>e.kind==='bomb-explode').length,1);

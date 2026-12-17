@@ -1,4 +1,4 @@
-import { FINISH, finishGoal, matchSummary } from './engine.js';
+import { FINISH, enemyKills, finishGoal, matchSummary } from './engine.js';
 import { escapeHTML as escape } from './dom.js';
 
 const KEY = 'flight-match-history-v1';
@@ -50,7 +50,7 @@ export function saveMatch(state, { online = false, playerId } = {}, storage) {
       id: p.id,
       name: p.name,
       arrived: p.pieces.filter((n) => n === FINISH).length,
-      captures: p.stats?.captures || 0,
+      captures: enemyKills(p),
       cardsUsed: p.stats?.cardsUsed || 0,
     })),
   };

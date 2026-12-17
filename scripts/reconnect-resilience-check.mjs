@@ -15,8 +15,14 @@ try{
  const start=performance.now();await a.context().setOffline(false);await a.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(a.locator('#roll')).toBeEnabled();const elapsed=Math.round(performance.now()-start);
  assert.equal(r.members[0].id,seat);assert.equal(r.state.matchId,match);assert.deepEqual(r.state.players[0].pieces,pieces);assert.equal(r.members.length,2);
  await a.reload();await expect(a.locator('#roll')).toBeEnabled();assert.equal(r.state.matchId,match);assert.deepEqual(r.state.players[0].pieces,pieces);
- // Repeated wake events must coalesce into a single seat restore.
- const revision=r.revision;await a.evaluate(()=>{for(let i=0;i<5;i++)window.dispatchEvent(new Event('online'));});await expect.poll(()=>r.revision).toBe(revision+1);await a.waitForTimeout(150);assert.equal(r.revision,revision+1);
+ // Checking an active connection must not invalidate someone else's command.
+ const revision=r.revision,deadline=r.deadline;
+ let checks=0;
+ server.io.sockets.sockets.get(r.members[0].socketId).on('join',()=>checks++);
+ await a.evaluate(()=>{for(let i=0;i<5;i++)window.dispatchEvent(new Event('online'));});
+ await expect.poll(()=>checks).toBe(1);
+ assert.equal(r.revision,revision);
+ assert.equal(r.deadline,deadline);
  await a.locator('#roll').click();await expect(a.locator('[data-piece="0"]')).toBeVisible();await a.locator('[data-piece="0"]').click();await a.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(a.locator('#roll')).toBeEnabled();assert.equal(r.state.players[0].pieces[0],10);
  const beforeRetry=r.state.matchId;let transport=server.io.sockets.sockets.get(r.members[0].socketId),original=transport.listeners('join')[0],attempts=0;
  transport.removeAllListeners('join');transport.on('join',(data,ack)=>{if(attempts++===0)ack({ok:false,error:'操作太频繁，请稍后再试'});else original(data,ack);});

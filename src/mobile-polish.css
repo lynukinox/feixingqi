@@ -526,6 +526,38 @@ body .pool-actions {
 .play-jump {
   display: none;
 }
+#route-options:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 0;
+  font-size: 12px;
+  color: #43576a;
+}
+#route-options button {
+  flex: 1;
+  min-width: 0;
+  max-width: 128px;
+  padding: 4px 1px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid #ccd6db;
+  background: #fff;
+  color: var(--route-color);
+  line-height: 1.45;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#route-options button[aria-pressed=true] {
+  background: var(--route-color);
+  color: white;
+  border-color: var(--route-color);
+}
+#route-options b { display: block }
+@media(max-width: 400px) {
+  #route-options:not([hidden]) { padding-inline: 8px; gap: 4px }
+  #route-options button { font-size: 11px }
+}
 @media (max-width: 760px) {
   body .board-footer .direction {
     display: none;

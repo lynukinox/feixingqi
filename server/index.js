@@ -6,16 +6,17 @@ import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomInt} from 'node:crypto';
 import {Server} from 'socket.io';
-import {loadRooms,saveRooms} from './room-store.js';
+import {loadRooms,createRoomWriter} from './room-store.js';
 import {SIGNALS} from '../src/signals.js';
-import {normalizeCardPool,createState,roll,move,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,COLORS} from '../src/engine.js';
+import {normalizeCardPool,createState,roll,move,endTurn,legalPieces,chooseAI,chooseAICard,useCard,discardCard,autoDiscard,resolveDisrupt,autoDisrupt,COLORS} from '../src/engine.js';
 
 export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,disconnectGraceMs=15000,cardRandom=max=>randomInt(max),storagePath=null,ideaStoragePath=storagePath?resolve(storagePath,'../ideas.json'):null,inboxAdminKey=null,roomTtlMs=24*60*60*1000,botDelayMs=900}={}) {
   const inbox=createIdeaInbox(ideaStoragePath?resolve(ideaStoragePath,'../inbox.json'):null,inboxAdminKey);
   const restoredRooms=loadRooms(storagePath,Infinity),ideaStore=createIdeaStore(ideaStoragePath);
   for(const room of restoredRooms)if(room.ideas?.length||room.ideaArchiveId)ideaStore.ensure(room);
   const rooms=new Map(restoredRooms.filter(r=>Date.now()-r.updated<roomTtlMs).map(r=>[r.code,r])),root=resolve(fileURLToPath(new URL('../dist',import.meta.url)));
-  if(restoredRooms.some(r=>r.ideaArchiveId))saveRooms(storagePath,rooms);
+  const persist = createRoomWriter(storagePath, rooms);
+  if (restoredRooms.some(r => r.ideaArchiveId)) persist();
   let closing=false;
   const offlineTimers=new Map();
   function cancelOffline(m){clearTimeout(offlineTimers.get(m.id));offlineTimers.delete(m.id);m.reconnectUntil=null;}
@@ -26,14 +27,17 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       offlineTimers.delete(m.id);m.reconnectUntil=null;
       if(closing||rooms.get(r.code)!==r||m.socketId||m.bot)return;
       const index=r.members.indexOf(m);if(index<0)return;
-      if(!r.state){r.members.splice(index,1);log(r,`${m.name}离线超时，已退出等待房间`);publish(r);return;}
+      if (!r.state) {
+        r.members.splice(index, 1);
+        if (r.members.length) publish(r);
+        else { rooms.delete(r.code); persist(); }
+        return;
+      }
       m.bot=true;r.state.players[index].ai=true;
-      log(r,`${m.name}离线超时，电脑暂时接管`,r.state.players[index].id);
       if(r.state.current===index)arm(r);
       publish(r,{kind:'takeover',player:r.state.players[index].id});
     },disconnectGraceMs);timer.unref();offlineTimers.set(m.id,timer);
   }
-  const persist=()=>saveRooms(storagePath,rooms);
   const http=createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
     if(req.url==='/health'){res.writeHead(200,{'Content-Type':'application/json'});res.end('{"ok":true}');return;}
@@ -69,29 +73,59 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
     r.hostId=previous?.id??r.members.find(m=>!m.bot&&m.socketId)?.id??r.members.find(m=>!m.bot)?.id;
     return r.hostId;
   };
-  function snapshot(r,memberId){
-    if(r.swap&&(!r.teamMode||r.state&&r.state.phase!=='won'||[r.swap.from,r.swap.to].some(id=>!r.members.some(m=>m.id===id&&m.socketId&&!m.bot))))r.swap=null;
-    const state=r.state?structuredClone(r.state):null;
-    if(state){
-      const viewer=state.players[r.members.findIndex(m=>m.id===memberId)];
-      state.players.forEach((p,i)=>{
-        if(r.members[i].id===memberId)return;
-        if(!viewer||!state.teamMode||p.id%2!==viewer.id%2)p.hand=p.hand.map(()=>null);
-        p.pendingCards=(p.pendingCards||[]).map(()=>null);
-      });
+  // Build public fields once per revision. Only the seat-specific view goes on the wire.
+  function publicRoom(r, event = null) {
+    return {
+      code: r.code, rules: r.rules, cardPool: r.cardPool ?? normalizeCardPool(),
+      finishGoal: r.finishGoal === 3 ? 3 : 4, teamMode: !!r.teamMode, swap: r.swap ?? null,
+      revision: r.revision, host: r.hostId, deadline: r.deadline, lastDie: r.lastDie,
+      serverTime: Date.now(), event, cardLogs: r.cardLogs,
+      members: r.members.map(({id, name, socketId, bot, reconnectUntil, readyMatch}, i) => ({
+        id, name, bot: !!bot, connected: !!socketId, reconnectUntil: reconnectUntil ?? null,
+        ready: !!(socketId && !bot && r.state?.phase === 'won' && readyMatch === r.state.matchId),
+        color: r.state?.players[i]?.id ?? i,
+      })),
+    };
+  }
+  function snapshot(r, member, shared = publicRoom(r)) {
+    if (!r.state) return {...shared, state: null};
+    const source = r.state, viewer = source.players[r.members.indexOf(member)];
+    const players = source.players.map(p => {
+      if (p === viewer) return p;
+      const teammate = source.teamMode && viewer && p.id % 2 === viewer.id % 2;
+      return {
+        ...p, hand: teammate ? p.hand : p.hand.map(() => null),
+        pendingCards: (p.pendingCards || []).map(() => null),
+      };
+    });
+    const state = {...source, players, notices: source.notices?.slice(-4)};
+    if (source.phase === 'disrupt' && viewer === source.players[source.current]) {
+      state.disruptHand = source.players.find(p => p.id === source.disruptTarget).hand;
     }
-    return {code:r.code,rules:r.rules,cardPool:r.cardPool??normalizeCardPool(),finishGoal:r.finishGoal===3?3:4,teamMode:!!r.teamMode,swap:r.swap??null,revision:r.revision,host:r.hostId,status:r.state?'playing':'waiting',members:r.members.map(({id,name,socketId,bot,reconnectUntil,readyMatch},i)=>({id,name,ready:!!(socketId&&!bot&&r.state?.phase==='won'&&readyMatch===r.state.matchId),bot:!!bot,connected:!!socketId,reconnectUntil:reconnectUntil??null,color:r.state?.players[i]?.id??i})),state,logs:r.logs,cardLogs:r.cardLogs??r.logs.filter(entry=>entry.kind==='card'||entry.text.includes('使用了「')),deadline:r.deadline,lastDie:r.lastDie,event:r.event};
+    return {...shared, state};
   }
-  function publish(r,event=null){
-    const previous=r.hostId;hostOf(r);
-    if(r.ideaArchiveId&&previous!==r.hostId)ideaStore.ensure(r);
-    if(previous&&previous!==r.hostId){const next=r.members.find(m=>m.id===r.hostId);if(next)log(r,`${next.name}成为新房主`);}
-    r.revision++;r.event=event;r.updated=Date.now();persist();
-    for(const m of r.members)if(m.socketId)io.to(m.socketId).emit('room',snapshot(r,m.id));
+  function publish(r, event = null, joining = null) {
+    const previous = r.hostId;
+    hostOf(r);
+    if (r.ideaArchiveId && previous !== r.hostId) ideaStore.ensure(r);
+    if (r.swap && (!r.teamMode || r.state && r.state.phase !== 'won' ||
+        [r.swap.from, r.swap.to].some(id => !r.members.some(m => m.id === id && m.socketId && !m.bot)))) {
+      r.swap = null;
+    }
+    r.revision++;
+    r.event = event;
+    r.updated = Date.now();
+    persist(r);
+    const shared = publicRoom(r, event);
+    for (const m of r.members) {
+      if (m.socketId && m !== joining) io.to(m.socketId).emit('room', snapshot(r, m, shared));
+    }
+    // The joining client receives its private copy in the acknowledgement.
+    if (joining) return snapshot(r, joining, shared);
   }
-  function log(r,text,id,kind='action'){
-    const entry={text,color:COLORS[id]||'#7c8e7d',kind};r.logs.unshift(entry);r.logs=r.logs.slice(0,12);
-    if(kind==='card'){r.cardLogs??=[];r.cardLogs.unshift(entry);r.cardLogs=r.cardLogs.slice(0,12);}
+  function logCard(r, text, id) {
+    r.cardLogs.unshift({text, color: COLORS[id]});
+    r.cardLogs.length = Math.min(r.cardLogs.length, 4);
   }
   function arm(r){
     clearTimeout(r.timer);r.timer=null;r.deadline=null;
@@ -101,29 +135,30 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
     const bot=!!r.members[r.state.current].bot,delay=bot?botDelayMs:turnMs;
     r.deadline=Date.now()+delay;
     r.timer=setTimeout(()=>{
+      if(r.state.phase==='disrupt'){
+        const result=autoDisrupt(r.state);
+        logCard(r,'系统代选，'+result.text,r.state.players[r.state.current].id);
+      }
       autoDiscard(r.state,r.state.players[r.state.current].id);
       if(bot&&r.state.phase==='roll'){
         const chosen=chooseAICard(r.state);
         if(chosen){const actor=r.state.players[r.state.current],result=useCard(r.state,chosen.index,chosen.args,cardRandom);
-          if(result){log(r,result.text,actor.id,'card');result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));arm(r);publish(r,{kind:'card',card:result.kind,effects:result.effects});return;}}
+          if(result){logCard(r,result.text,actor.id);arm(r);publish(r,{kind:'card',card:result.kind,effects:result.effects});return;}}
       }
-      if(!bot)log(r,'操作超时，系统代为完成本次行动');
       if(r.state.phase==='roll')doRoll(r);
       else doMove(r,chooseAI(r.state));
     },delay);r.timer.unref();
   }
   function doRoll(r){
-    const actor=r.state.players[r.state.current],value=rollDie();roll(r.state,value);r.lastDie=value;
-    log(r,`${actor.name}掷出了 ${value} 点`,actor.id);
-    const effects=[];
-    if(!legalPieces(r.state).length){log(r,`${actor.name}暂无可移动飞机，交给下一位`,actor.id);effects.push(...endTurn(r.state,cardRandom));}
-    effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
+    const value = rollDie();
+    roll(r.state, value);
+    r.lastDie = value;
+    const effects = legalPieces(r.state).length ? [] : endTurn(r.state, cardRandom);
     arm(r);publish(r,{kind:'roll',value,effects});
   }
   function doMove(r,piece){
     const actor=r.state.players[r.state.current],result=move(r.state,piece,cardRandom);if(!result)throw Error('请选择可以移动的飞机');
-    log(r,`${actor.name}的 ${piece+1} 号飞机${result.from<0?'起飞啦':'完成移动'}${result.flight?'，飞越特别航线':''}${result.captured.length?'，撞回对手飞机':''}${result.shieldStop?'，护盾阻挡，停在目标前一格':result.blocked.length?'，对手护盾抵挡撞击':''}${result.barrierBlocked?'，护盾抵消城墙，停在该格':result.barrier!==undefined?'，碰到城墙，飞机撞毁回机场':''}${result.target===56?'，抵达终点':''}`,actor.id);
-    result.effects.push(...endTurn(r.state,cardRandom));result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));
+    result.effects.push(...endTurn(r.state,cardRandom));
     arm(r);publish(r,{kind:'move',player:actor.id,piece,route:result.route,monsterMoves:result.monsterMoves,effects:result.effects});
   }
   io.on('connection',socket=>{
@@ -145,16 +180,16 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(m.socketId&&m.socketId!==socket.id){const old=io.sockets.sockets.get(m.socketId);if(old){old.data.room=null;old.leave(r.code);old.emit('replaced');}}
       cancelOffline(m);m.socketId=socket.id;socket.data.room=r.code;socket.data.member=m.id;socket.join(r.code);
       for(const other of r.members)waitForReconnect(r,other);
-      if(r.state&&(rearm||!r.timer))arm(r);publish(r);
-      return {token:m.token,memberId:m.id,room:snapshot(r,m.id)};
+      if(r.state&&(rearm||!r.timer))arm(r);
+      return {token:m.token,memberId:m.id,room:publish(r,null,m)};
     }
     function newMember(name){
       if(typeof name!=='string'||!name.trim()||name.trim().length>12||!/^[-\p{L}\p{N}_ .]+$/u.test(name.trim()))throw Error('昵称请用 1–12 个中英文字、数字或空格');
       return {id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),name:name.trim(),socketId:null};
     }
     const ideaMember=()=>{const r=getRoom(),m=r?.members.find(m=>m.id===socket.data.member&&m.socketId===socket.id&&!m.bot);if(!m)throw Error('请先加入房间');return {r,m};};
-    const shareIdeas=r=>{const book=ideaStore.ensure(r);r.updated=Date.now();persist();io.to(r.code).emit('ideas',{code:r.code,archiveId:book.id,items:book.items});};
-    handler('idea-list',()=>{const {r}=ideaMember(),book=ideaStore.ensure(r);persist();return {code:r.code,archiveId:book.id,items:book.items};});
+    const shareIdeas=r=>{const book=ideaStore.ensure(r);r.updated=Date.now();persist(r);io.to(r.code).emit('ideas',{code:r.code,archiveId:book.id,items:book.items});};
+    handler('idea-list',()=>{const {r}=ideaMember(),book=ideaStore.ensure(r);persist(r);return {code:r.code,archiveId:book.id,items:book.items};});
     handler('idea-archives',({tokens})=>({archives:ideaStore.discover(tokens)}));
     handler('idea-archive',({archiveId,token})=>{
       const {book,member}=ideaStore.authorize(archiveId,token),active=[...rooms.values()].find(r=>r.ideaArchiveId===book.id);if(active)ideaStore.ensure(active);
@@ -202,16 +237,21 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       const pool=normalizeCardPool(rules==='skills'?cardPool:undefined);
       if(getRoom())throw Error('请先离开当前房间');if(rooms.size>=200)throw Error('房间已满，请稍后重试');
       const m=newMember(name);let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase();}while(rooms.has(code));
-      const r={code,rules,teamMode,finishGoal,cardPool:pool,members:[m],state:null,revision:0,logs:[],updated:Date.now(),timer:null,deadline:null};rooms.set(code,r);return join(r,m);
+      const r={code,rules,teamMode,finishGoal,cardPool:pool,members:[m],state:null,revision:0,cardLogs:[],updated:Date.now(),timer:null,deadline:null};rooms.set(code,r);return join(r,m);
     });
-    handler('join',({code,name,token})=>{
+    handler('join',({code,name,token,revision})=>{
       const r=rooms.get(typeof code==='string'?code.toUpperCase():'');if(!r)throw Object.assign(Error('房间不存在或已过期，请重新创建'),{code:'ROOM_NOT_FOUND'});
       if(getRoom()&&getRoom()!==r)throw Error('请先离开当前房间');
       const existing=typeof token==='string'?r.members.find(m=>m.token===token):null;
       if(typeof token==='string'&&!existing)throw Object.assign(Error('原席位已失效，请重新加入房间'),{code:'SEAT_NOT_FOUND'});
       if(existing){
+        if (existing.socketId === socket.id && getRoom() === r) {
+          if (revision === r.revision) return {unchanged: true, serverTime: Date.now()};
+          return {token: existing.token, memberId: existing.id, room: snapshot(r, existing)};
+        }
+        if (getRoom()) throw Error('你已在房间中');
         const wasBot=!!existing.bot;
-        if(wasBot){existing.bot=false;const i=r.members.indexOf(existing);if(r.state)r.state.players[i].ai=false;log(r,`${existing.name}已重连，接回电脑代管的席位`,r.state?.players[i].id);}
+        if(wasBot){existing.bot=false;const i=r.members.indexOf(existing);if(r.state)r.state.players[i].ai=false;}
         return join(r,existing,wasBot&&r.state&&r.members[r.state.current]?.id===existing.id);
       }
       if(getRoom())throw Error('你已在房间中');if(r.state)throw Error('这局已经开始，请等待下一局');if(r.members.length>=4)throw Error('房间已满（最多 4 人）');
@@ -237,8 +277,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
         if(a<0||b<0)throw Error('双方需要在线才能换位');
         hostOf(r);[r.members[a],r.members[b]]=[r.members[b],r.members[a]];
         // Finished state belongs to the old seats; do not expose old private hands after a swap.
-        if(r.state){r.state=null;r.lastDie=null;r.logs=[];r.cardLogs=[];clearTimeout(r.timer);r.timer=null;r.deadline=null;}
-        log(r,'双方已同意换位，颜色与队伍已更新');
+        if(r.state){r.state=null;r.lastDie=null;r.cardLogs=[];clearTimeout(r.timer);r.timer=null;r.deadline=null;}
       }
       r.swap=null;publish(r);return {};
     });
@@ -253,7 +292,7 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(revision!==r.revision)throw Error('房间状态已更新，请重试');
       const next=r.members.find(m=>m.id===target&&m.socketId&&!m.bot&&m.id!==r.hostId);
       if(!next)throw Error('请选择其他在线玩家');
-      r.hostId=next.id;if(r.ideaArchiveId)ideaStore.ensure(r);log(r,`${next.name}成为新房主`);publish(r);return {};
+      r.hostId=next.id;if(r.ideaArchiveId)ideaStore.ensure(r);publish(r);return {};
     });
     handler('start',({revision})=>{
       const r=getRoom();if(!r||hostOf(r)!==socket.data.member)throw Error('只有房主可以开始');
@@ -262,8 +301,8 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(r.teamMode&&r.members.length!==4)throw Error('2v2 需要四位玩家全部加入');
       if(r.members.length<2||r.members.some(m=>!m.bot&&!m.socketId))throw Error('至少需要 2 人，且所有成员均在线');
       r.swap=null;r.members.forEach(m=>m.readyMatch=null);
-      r.state=createState({mode:'local',count:r.members.length,rules:r.rules,teamMode:r.teamMode,finishGoal:r.finishGoal,cardPool:r.cardPool,rng:cardRandom});r.state.players.forEach((p,i)=>{p.name=r.members[i].name;p.ai=!!r.members[i].bot;});r.logs=[];r.cardLogs=[];r.lastDie=null;
-      log(r,'所有飞行员已就位，联网对局开始！');arm(r);publish(r,{kind:'start'});return {};
+      r.state=createState({mode:'local',count:r.members.length,rules:r.rules,teamMode:r.teamMode,finishGoal:r.finishGoal,cardPool:r.cardPool,rng:cardRandom});r.state.players.forEach((p,i)=>{p.name=r.members[i].name;p.ai=!!r.members[i].bot;});r.cardLogs=[];r.lastDie=null;
+      arm(r);publish(r,{kind:'start'});return {};
     });
     function authorize(revision,phase){
       const r=getRoom();if(!r?.state)throw Error('对局还未开始');
@@ -276,14 +315,21 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       const r=getRoom();if(!r?.state||r.revision!==revision)throw Error('棋盘已更新，请重新操作');
       const seat=r.members.findIndex(m=>m.id===socket.data.member&&!m.bot);
       if(seat<0||!discardCard(r.state,r.state.players[seat].id,index))throw Error('当前不能弃掉这张牌');
-      log(r,'已完成弃牌选择',r.state.players[seat].id);publish(r,{kind:'discard'});return {};
+      publish(r,{kind:'discard'});return {};
+    });
+    handler('disrupt',({revision,index})=>{
+      const r=authorize(revision,'disrupt'),actor=r.state.players[r.state.current];
+      const result=resolveDisrupt(r.state,index);
+      if(!result)throw Error('请选择对手的一张手牌');
+      logCard(r,actor.name+result.text,actor.id);
+      publish(r,{kind:'disrupt'});return {};
     });
     handler('card',({revision,index,args})=>{
       const r=authorize(revision,'roll'),actor=r.state.players[r.state.current];
       const result=useCard(r.state,index,args,cardRandom);
       if(!result)throw Error('此卡当前不可用，请检查目标或等待下次行动');
       if(r.state.phase==='won'||r.state.players[r.state.current]!==actor)arm(r);
-      log(r,result.text,actor.id,'card');result.effects.filter(e=>e.kind==='bomb-explode').forEach(e=>log(r,e.text,e.owner));publish(r,{kind:'card',card:result.kind,effects:result.effects});return {};
+      logCard(r,result.text,actor.id);publish(r,{kind:'card',card:result.kind,effects:result.effects});return {};
     });
     handler('roll',({revision})=>{doRoll(authorize(revision,'roll'));return {};});
     handler('move',({revision,piece})=>{const r=authorize(revision,'choose');if(!Number.isInteger(piece))throw Error('飞机编号无效');doMove(r,piece);return {};});
@@ -294,20 +340,31 @@ export function createGameServer({rollDie=()=>randomInt(1,7),turnMs=30000,discon
       if(r.state){
         member.socketId=null;member.bot=true;
         r.state.players[index].ai=true;
-        log(r,`${member.name}已离开，电脑接管其飞机与手牌`,r.state.players[index].id);
         if(r.members.every(m=>m.bot)){clearTimeout(r.timer);rooms.delete(r.code);}
         else{if(r.state.current===index||!r.members.some(m=>m.socketId))arm(r);publish(r,{kind:'takeover',player:r.state.players[index].id});}
       }else{
         r.members.splice(index,1);if(!r.members.length)rooms.delete(r.code);else publish(r);
       }
-      persist();return {};
+      if (!rooms.has(r.code)) persist();
+      return {};
     });
     socket.on('disconnect',()=>{if(closing)return;const r=getRoom();if(!r)return;const m=r.members.find(m=>m.id===socket.data.member);if(m?.socketId!==socket.id)return;m.socketId=null;m.readyMatch=null;
       waitForReconnect(r,m);if(r.state&&r.members[r.state.current]===m)arm(r);
       if(!r.members.some(m=>m.socketId)){clearTimeout(r.timer);r.timer=null;r.deadline=null;}publish(r);
     });
   });
-  const cleanup=setInterval(()=>{for(const [code,r]of rooms)if(!r.members.some(m=>m.socketId)&&Date.now()-r.updated>roomTtlMs){clearTimeout(r.timer);rooms.delete(code);persist();}},60000);cleanup.unref();
+  const cleanup = setInterval(() => {
+    const before = rooms.size;
+    for (const [code, r] of rooms) {
+      if (!r.members.some(m => m.socketId) && Date.now() - r.updated > roomTtlMs) {
+        clearTimeout(r.timer);
+        r.members.forEach(cancelOffline);
+        rooms.delete(code);
+      }
+    }
+    if (rooms.size !== before) persist();
+  }, 60000);
+  cleanup.unref();
   return {http,io,rooms,listen:(port=3001,host='127.0.0.1')=>new Promise(resolve=>http.listen(port,host,()=>resolve(http.address()))),close:async()=>{closing=true;persist();clearInterval(cleanup);for(const timer of offlineTimers.values())clearTimeout(timer);offlineTimers.clear();for(const r of rooms.values())clearTimeout(r.timer);await new Promise(resolve=>io.close(resolve));}};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

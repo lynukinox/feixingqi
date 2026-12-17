@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createState,roll,move,endTurn,useCard,cardOptions,drawCards,globalIndex,chooseAI,chooseAICard,CARD_KEYS,autoDiscard} from '../src/engine.js';
+import {createState,roll,move,endTurn,useCard,cardOptions,drawCards,globalIndex,chooseAI,chooseAICard,CARD_KEYS,autoDiscard,resolveDisrupt,discardCard} from '../src/engine.js';
 
 const fixed=()=>0;
 const game=()=>createState({rules:'skills',mode:'local',rng:fixed});
@@ -68,28 +68,43 @@ test('shield blocks missile exactly once; shield cannot stack or target finished
   const before=s.players[0].hand.length;assert.ok(useCard(s,0,{piece:0,target:0,targetPiece:0},fixed));
   assert.equal(s.players[0].pieces[0],1);assert.equal(s.players[0].hand.length,before);assert.equal(s.players[0].shields[0],false);
 });
-test('recycle consumes first, draws only two, clears shield, caps at five and rejects hangars',()=>{
+test('skip-and-draw ends the turn without moving the plane or removing its shield',()=>{
   const s=game();s.players[0].hand=['recycle','dice','dice','dice','dice'];s.players[0].pieces[0]=20;s.players[0].shields[0]=true;
-  assert.equal(useCard(s,0,{piece:1}),null);assert.ok(useCard(s,0,{piece:0},fixed));
-  assert.equal(s.players[0].hand.length,5);assert.equal(s.players[0].pieces[0],-1);assert.equal(s.players[0].shields[0],false);
-  const t=game();give(t,'recycle');t.players[0].pieces[0]=0;useCard(t,0,{piece:0},fixed);assert.equal(t.players[0].hand.length,2);
+  assert.ok(useCard(s,0,{},fixed));assert.equal(s.current,1);
+  assert.equal(s.players[0].hand.length,6);assert.equal(s.players[0].pieces[0],20);assert.equal(s.players[0].shields[0],true);
+  const t=game();give(t,'recycle');useCard(t,0,{},fixed);assert.equal(t.players[0].hand.length,2);
 });
 test('all-launch launches all or last one, does not roll or capture',()=>{
   const s=game();give(s,'double');useCard(s,0,{});assert.deepEqual(s.players[0].pieces,[0,0,0,0]);assert.equal(s.phase,'roll');
   s.skillUsed=false;give(s,'double');s.players[0].pieces=[56,2,4,-1];useCard(s,0,{});assert.deepEqual(s.players[0].pieces,[56,2,4,0]);
   s.skillUsed=false;give(s,'double');assert.equal(useCard(s,0,{}),null);
 });
-test('steal and disrupt choose randomly, refuse self/empty targets, never exceed cap',()=>{
+test('steal stays random and disrupt automatically removes a lone card',()=>{
   const s=game();s.players[0].hand=['steal','dice','dice','dice','dice'];s.players[1].hand=['shield','missile'];
   assert.equal(useCard(s,0,{target:0}),null);assert.ok(useCard(s,0,{target:1},()=>1));
   assert.deepEqual(s.players[1].hand,['shield']);assert.equal(s.players[0].hand.at(-1),'missile');assert.equal(s.players[0].hand.length,5);
   s.skillUsed=false;give(s,'disrupt');useCard(s,0,{target:1},fixed);assert.equal(s.players[1].hand.length,0);
   s.skillUsed=false;give(s,'steal');assert.equal(useCard(s,0,{target:1}),null);
 });
+test('precision disrupt commits once, locks the target and removes the selected duplicate',()=>{
+  const s=game(), [a,b]=s.players;
+  a.hand=['disrupt','steal'];b.hand=['dice','shield','dice','bomb','triple'];b.pendingCards=['cruise'];
+  useCard(s,0,{target:1},fixed);
+  assert.deepEqual(a.hand,['steal']);assert.equal(s.phase,'disrupt');
+  assert.equal(roll(s,1),false);assert.equal(useCard(s,0,{target:2}),null);
+  assert.equal(discardCard(s,1,0),false);assert.equal(resolveDisrupt(s,5),null);
+  assert.ok(resolveDisrupt(s,2));assert.deepEqual(b.hand,['dice','shield','bomb','triple','cruise']);
+  assert.equal(resolveDisrupt(s,0),null);assert.equal(a.stats.cardsUsed,1);assert.equal(roll(s,2),true);
+});
+test('AI disrupt chooses a high priority card only after committing to the opponent',()=>{
+  const s=game(),[a,b]=s.players;a.ai=true;a.hand=['disrupt'];b.hand=['recycle','dice','barrier'];
+  useCard(s,0,{target:1},fixed);assert.deepEqual(b.hand,['recycle','barrier']);assert.equal(s.phase,'roll');
+});
 test('seeded skill games finish with legal positions and bounded hands',()=>{
   for(let seed=1;seed<=12;seed++){
     let n=seed;const rng=max=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n%max;};
     const s=createState({rules:'skills',count:seed%3+2,rng});let steps=0;
+    s.players.forEach(p=>p.ai=true);
     while(s.phase!=='won'&&steps++<10000){
       s.players.forEach(p=>autoDiscard(s,p.id));
       const card=chooseAICard(s);if(card)assert.ok(useCard(s,card.index,card.args,rng));

@@ -11,7 +11,9 @@ export function mountFeedback(){
     lastRound=state.round;
     const fresh=(state.notices||[]).filter(n=>n.id>lastSeq);lastSeq=state.noticeSeq||0;
     if(fresh.length){
-      notices.innerHTML=fresh.slice(-4).map(n=>{
+      const opening=fresh.length===state.players.length && fresh.every(n=>
+        n.reason==='开局发卡' && n.added===2 && !n.pending && !n.missed);
+      notices.innerHTML=opening ? '<div class="deal-summary">开局发卡 · 每人获得 2 张技能卡</div>' : fresh.slice(-4).map(n=>{
         const p=state.players.find(p=>p.id===n.player);
         return `<div style="--notice-color:${COLORS[n.player]}"><b>${escapeHTML(p?.name||'玩家')}</b> ${escapeHTML(n.reason)}${n.added?` +${n.added}`:''}${n.pending?` · ${n.pending} 张待选择弃牌`:''}${n.missed?` · 手牌已满${n.added?'，其余不补发':''}`:''}</div>`;
       }).join('');clearTimeout(timer);timer=setTimeout(()=>notices.replaceChildren(),6500);
@@ -22,8 +24,18 @@ export function mountFeedback(){
       const timing=seconds===null?'未记录':`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
       const totals=Object.entries(summary.skillKills).map(([kind,count])=>`<span>${CARDS[kind].name}<b>${count}</b></span>`).join('');
       const overview=`<div class="result-overview"><strong>${finishGoal(state)===3?'快速局 · 3 架获胜':'标准局 · 4 架获胜'}</strong><span>对局时长 ${timing}</span><span>${state.round} 轮 · 全场 ${state.turn} 个回合</span></div>`;
-      const detail=state.rules==='skills'?`<div class="result-skill-stats"><h4>各技能击毁飞机 · 全场合计</h4><p>${state.statsVersion===1?'包含误伤；护盾抵挡、怪兽互吃和摧毁城墙不计入。':'旧对局仅记录更新后的击毁，非完整数据。'}</p><div>${totals}</div></div>`:'';
-      const markup=overview+'<p>本局排名 · 按归航数、航程进度排序</p><table><thead><tr><th>玩家</th><th>归航</th><th>击毁</th><th>用卡</th></tr></thead><tbody>'+standings(state).map((p,i)=>`<tr><th><span>${i+1}</span> ${escapeHTML(p.name)}${state.teamMode?' · '+teamName(p.id):''}</th><td>${p.arrived}/${finishGoal(state)}</td><td>${p.captures||0}</td><td>${p.cardsUsed||0}</td></tr>`).join('')+'</tbody></table>'+detail;
+      const detail=state.rules==='skills'?`<div class="result-skill-stats"><h4>各技能击毁飞机 · 全场合计</h4><p>${state.statsVersion===1?'包含误伤；护盾抵挡和摧毁城墙不计入。':'旧对局仅记录更新后的击毁，非完整数据。'}</p><div>${totals}</div></div>`:'';
+      const ranked=standings(state);
+      const groups=state.teamMode ? [state.winner%2,1-state.winner%2] : [null];
+      const rows=groups.map((team,index)=>{
+        const players=ranked.filter(p=>team===null||p.id%2===team);
+        const total=key=>players.reduce((sum,p)=>sum+(p[key]||0),0);
+        const heading=team===null?'':`<tr class="result-team"><th colspan="5">${index===0?'胜方 · ':''}${teamName(team)}<small>打掉 ${total('captures')}　坠机 ${total('destroyed')}</small></th></tr>`;
+        return heading+players.map((p,i)=>`<tr class="${p.id===state.winner?'finisher':''}"><th><span style="background:${COLORS[p.id]};color:white">${team===null?i+1:p.id===state.winner?'★':'•'}</span> ${escapeHTML(p.name)}</th><td>${p.arrived}/${finishGoal(state)}</td><td>${p.captures||0}</td><td>${p.destroyed||0}</td><td>${p.cardsUsed||0}</td></tr>`).join('');
+      }).join('');
+      const markup=overview+(state.teamMode?'':'<p>本局排名 · 按归航数、航程进度排序</p>')+
+        '<table><thead><tr><th>玩家</th><th>归航</th><th>打掉</th><th>坠机</th><th>用卡</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+        (detail?'<details class="result-breakdown"><summary>查看全场技能击杀</summary>'+detail+'</details>':'');
       if(results.innerHTML!==markup)results.innerHTML=markup;
     }
   }

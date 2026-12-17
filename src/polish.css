@@ -1,0 +1,228 @@
+#continue-strip:not([hidden]) {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:12px 12px 0;padding:12px 14px;background:#e7f4ec;border:1px solid #b8dacc;
+  border-radius:14px;color:#215c4e;font-size:14px;text-align:left;
+}
+#continue-strip small { display:block;font-size:12px;margin-top:4px;color:#386755 }
+#continue-local { border:0;border-radius:10px;background:#20624f;color:white;padding:11px 14px;font-weight:700;white-space:nowrap }
+#save-warning {font-size:12px;color:#984a1b}
+#quick-settings,#guide-nav { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0 18px;padding:4px;border-radius:13px;background:#e8eeed }
+#quick-settings button,#guide-nav button {
+  border:0;background:transparent;color:#395462;padding:10px 0;min-height:40px;
+  border-radius:10px;font-size:13px;font-weight:700;line-height:1.25;
+}
+#quick-settings button[aria-pressed=true],#guide-nav button[aria-pressed=true] {
+  background:#24475a;color:#fff;box-shadow:0 2px 5px #16374524;
+}
+#setup-summary,#guide-summary { color:#436451;font-size:13px;margin:7px 0 }
+#setup-form:has(#count:disabled) label[for=count],#setup-form #count:disabled {display:none}
+#setup-form>label {margin:14px 0 6px}
+#setup-form .modal-icon {float:left;width:48px;height:48px;margin:2px 12px 0 0}
+#setup-form .eyebrow {padding-top:3px}
+#setup-form h2 {margin:4px 0 0}
+#setup-form #setup-summary {clear:both;padding-top:6px}
+#setup-form .modal-note {margin:12px 0;line-height:1.55}
+#setup-form .primary-button {margin-top:0}
+#setup-form #quick-settings {margin-bottom:12px}
+@media(max-width:440px) {
+  #setup-form .modal-icon {display:none}
+  #setup-form>label {margin:10px 0 5px}
+  #setup-form select {padding-block:9px;min-height:44px}
+  #setup-form .segmented span {padding:10px}
+  #setup-form .modal-note {font-size:12px}
+  #setup-form .primary-button {position:sticky;bottom:0;z-index:2}
+}
+#rules-dialog { width:540px;scrollbar-gutter:stable }
+#rules-dialog .rules-list { padding:0;list-style:none;counter-reset:guide }
+#rules-dialog .rules-list li { counter-increment:guide;position:relative;padding-left:36px;margin:16px 0 }
+#rules-dialog .rules-list li::before { content:counter(guide);position:absolute;left:0;top:0;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#e3f1ea;color:#276353;font-weight:700 }
+#rules-dialog .rules-list b,#guide-skills h3 {font-size:15px;color:#203d51}
+#guide-skills h3 {margin:15px 0 4px}
+#rules-dialog .rules-list span,#guide-skills p,#guide-list p,#pool-probabilities { font-size:13px;color:#455d69;line-height:1.75;margin:4px 0 10px }
+#guide-search { width:100%;padding:11px 13px;border:1px solid #cad8d6;border-radius:11px;background:white;color:#20394a;font:inherit;font-size:14px }
+#rules-dialog #pool-probabilities {font-size:12px;margin:10px 0}
+#guide-list details { border-bottom:1px solid #dfe5e5 }
+#guide-list { --card-accent:#47706a }
+#guide-list summary {display:flex;align-items:center;gap:12px;min-height:56px;list-style:none;cursor:pointer;font-size:14px;color:#234252}
+#guide-list summary::-webkit-details-marker {display:none}
+#guide-list summary:after {content:'+';color:#54746b;font-size:20px}
+#guide-list details[open] summary:after {content:'−'}
+#guide-list svg {width:48px;height:42px;flex:none}
+#guide-list small {margin-left:auto;font-variant-numeric:tabular-nums;color:#546e74}
+#guide-list p {padding:0 8px 6px}
+#win-dialog #match-results th:first-child {width:39%}
+#win-dialog #match-results tr> :not(:first-child) {white-space:nowrap;text-align:center;padding-inline:1px}
+#win-dialog #match-results .result-team th {background:#e9f0ef;color:#274a55;font-weight:700;text-align:left}
+#win-dialog .result-team small {float:right;font-weight:500;font-size:11px;margin-right:6px}
+#win-dialog #match-results .finisher {background:#fff4da}
+.result-breakdown summary {cursor:pointer;padding:12px;color:#315869;font-size:12px;font-weight:650}
+.result-breakdown h4 {display:none}
+#win-dialog #change-settings:not([hidden]) {display:block;width:100%;margin-top:8px;padding:11px;border:0;background:transparent;color:#38556a}
+#change-settings[hidden],#continue-strip[hidden],#save-warning[hidden],#rules-dialog [hidden] { display:none!important }
+@media(max-width:440px) {
+  #quick-settings button,#guide-nav button {font-size:12px}
+  #win-dialog #match-results th:first-child {padding-left:6px}
+  #win-dialog .win-art {width:68px;height:68px;margin-bottom:10px}
+  #win-dialog .win-art svg {width:64px;height:58px}
+  #win-dialog #match-results {margin-top:12px}
+  #win-dialog #match-results tr>* {padding-block:8px}
+  #rules-dialog {scrollbar-gutter:auto}
+}
+
+/* Warm paper panels and navy controls, with colour reserved for turn state. */
+.control-panel, .log-panel {
+  box-shadow: inset 0 1px #fff, 0 2px 3px #283d500a, 0 10px 26px #253f5810;
+}
+.control-panel .player-row.current {
+  background: linear-gradient(105deg,color-mix(in srgb,var(--player) 10%,white),#fffdfa);
+  box-shadow: inset 3px 0 var(--player);
+}
+.control-panel #dice {
+  box-shadow: inset 0 0 0 3px #fffdf8, inset 0 -4px 6px #c594531a,
+    0 5px #e9dece, 0 6px #cfc4b4, 0 10px 12px #1c446320;
+}
+#dice i.visible {
+  background: radial-gradient(circle at 60% 85%,#41688b,#192f44 75%);
+  box-shadow: inset 0 2px 2px #0c1f3180, 0 1px white;
+}
+.control-panel #roll:enabled, #setup-form button[type="submit"]:enabled, #play-again {
+  background: linear-gradient(135deg,#345570,#21394f);
+  box-shadow: inset 0 1px #ffffff40, 0 3px #172e42, 0 6px 10px #243e581c;
+}
+.control-panel #roll:enabled:active, #setup-form button[type="submit"]:enabled:active, #play-again:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px #172e42;
+}
+.game-utilities button.secondary-button:not(#new-game) {
+  background: #fffdf9;
+  color: #354f65;
+  border: 1px solid #d8dfdf;
+  box-shadow: 0 2px 2px #293d5010;
+}
+@media (hover:hover) {
+  .game-utilities button.secondary-button:not(#new-game):enabled:hover { background:#f1f3f2; }
+  .control-panel #roll:enabled:hover { filter:brightness(1.1); }
+}
+
+/* Keep the active decision stronger than the tools below it. */
+#play-controls .section-label b { color:var(--ink); }
+#play-controls .section-label small { margin-left:auto; font-size:9px; }
+#play-controls .section-label::before { width:7px; height:7px; border-radius:50%; }
+#play-controls .player-avatar {
+  box-shadow:inset 0 2px #ffffff50,inset 0 -3px #152c481a,0 3px 7px #20374f18;
+}
+@media (min-width:761px) and (min-height:801px) {
+  #play-controls:has(#skills-panel:not([hidden])) .turn-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 94px;
+    gap:10px;
+    align-items:center;
+    margin:14px 0 20px;
+  }
+  #play-controls:has(#skills-panel:not([hidden])) .turn-heading { margin:0; gap:10px; }
+  #play-controls:has(#skills-panel:not([hidden])) .turn-heading h2 { font-size:19px; }
+  #play-controls:has(#skills-panel:not([hidden])) .turn-heading p { text-wrap:balance; }
+  #play-controls:has(#skills-panel:not([hidden])) .dice-area { height:auto; background:none; gap:12px; }
+  #play-controls:has(#skills-panel:not([hidden])) #dice-caption {
+    font-size:11px;
+    letter-spacing:0;
+    text-align:center;
+    text-wrap:balance;
+  }
+}
+#play-controls #roll:disabled {
+  color:#52657a;
+  background:#eef1f2;
+  box-shadow:inset 0 1px 3px #253f5810;
+  border:1px solid #dce2e5;
+  opacity:1;
+}
+#play-controls #piece-actions button:enabled {
+  color:#fff;
+  background:linear-gradient(150deg,#345570,#21394f);
+  border:1px solid #21394f;
+  box-shadow:0 3px #162e43;
+  font-weight:700;
+}
+#play-controls #piece-actions button:active { transform:translateY(2px); box-shadow:none; }
+#card-notices .deal-summary {
+  background:transparent;
+  border:0;
+  padding:0;
+  text-align:center;
+  color:#607283;
+  font-size:12px;
+}
+#play-controls #skills-panel {
+  border-top:1px solid #d9e1e4;
+  margin-top:14px;
+  padding-top:14px;
+}
+#skills-panel .players-title > span {
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.5px;
+  padding:3px 9px;
+  color:#33516a;
+  background:#eaf0f3;
+  border-radius:12px;
+}
+#skills-panel .skill-card:enabled {
+  border-color:color-mix(in srgb,var(--card-accent) 52%,white);
+  box-shadow:0 2px 0 var(--card-wash),0 4px 6px #21394f16;
+}
+#skills-panel .skill-card:enabled .card-action {
+  background:color-mix(in srgb,var(--card-accent) 72%,#15283d);
+  box-shadow:inset 0 1px #ffffff35;
+}
+#skills-panel .skill-card:disabled { filter:saturate(.38); box-shadow:none; }
+#skills-panel .hand-footer {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  justify-content:space-between;
+}
+#skills-panel .skill-round {
+  margin:0;
+  padding:0;
+  background:transparent;
+  font-size:11px;
+  color:#586b7d;
+  text-wrap:balance;
+}
+#skills-panel .hand-footer button {
+  margin:0;
+  flex:none;
+  width:auto;
+  min-height:36px;
+  padding:6px 11px;
+  border-radius:9px;
+  border:1px solid #dadfdf;
+  color:#546476;
+  background:#fffdf9;
+  font-size:12px;
+  box-shadow:0 1px 2px #243f5810;
+}
+#skills-panel.discarding .skill-hint { color:#a03d2d; font-weight:600; }
+#skills-panel.discarding .skill-card:enabled { border-color:#ca6752; }
+#skills-panel.discarding .skill-card:enabled .card-action,
+#skills-panel.discarding .hand-footer button { background:#a7412f; color:white; }
+#play-controls .roster-details .finish-count { font-weight:700; font-variant-numeric:tabular-nums; }
+#play-controls .game-utilities #new-game {
+  background:#e8eff3;
+  border:1px solid #c6d5df;
+  color:#213d56;
+  box-shadow:0 2px #d9e3e9;
+}
+#play-controls .game-utilities :is(#idea-submit-open,#idea-library-open) {
+  color:#5b6d7d;
+  background:transparent;
+  border-color:transparent;
+  box-shadow:none;
+  font-weight:500;
+}
+@media (hover:hover) {
+  #play-controls .game-utilities button:enabled:hover,
+  #skills-panel .hand-footer button:enabled:hover { border-color:#8499a8; }
+  #play-controls #piece-actions button:enabled:hover { filter:brightness(1.12); }
+}

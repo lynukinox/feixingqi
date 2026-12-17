@@ -29,7 +29,11 @@ export const sounds={
     points.slice(1).forEach((point,i)=>{if(Math.hypot(point[0]-points[i][0],point[1]-points[i][1])>100)tone(260,.2,i*seconds/(points.length-1),'triangle',740,.09);});
   },
   finish(){notes([523,659,784,1047],.11);},
-  victory(){notes([523,659,784,1047,784,1047],.14);},
+  victory(){
+    notes([523,659,784,1047,784,1047],.14);
+    for(const f of [262,392,523,659])tone(f,.96,.7,'triangle',f,.065);
+    notes([1047,1319,1568],.085,'sine',.87);
+  },
   effects(effects,duration=0){
     const card=effects.find(e=>e.kind==='card-play')?.card;
     const palettes={bomb:[220,440,220],sacrifice:[180,270,360],dice:[440,660,880],barrier:[150,110],missile:[180,350,700],shield:[660,880,1320],disrupt:[620,430,280],recycle:[784,659,523,659],double:[330,440,660,880],triple:[220,440,880],retreat:[740,587,440,330],cruise:[392,523,784,1047],steal:[880,660,990]};
